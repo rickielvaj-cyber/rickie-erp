@@ -38,13 +38,13 @@ const BOARD_MAX_PX = 1600;
 
 const PRIORITY_LABEL: Record<TodoPriority, string> = { low: "Low", medium: "Medium", high: "High" };
 
-type Maps = { goalTitles: Record<string, string>; projectTitles: Record<string, string> };
+type Maps = { projectTitles: Record<string, string> };
 
 function Checkbox({ todo }: { todo: Todo }) {
   return <DoneCheckbox id={todo.id} status={todo.status} title={todo.title} size="sm" />;
 }
 
-function TaskBody({ todo, week, goalTitle, projectTitle }: { todo: Todo; week?: string; goalTitle?: string; projectTitle?: string }) {
+function TaskBody({ todo, week, projectTitle }: { todo: Todo; week?: string; projectTitle?: string }) {
   const done = todo.status === "done";
   const time = todo.calendar_event_id ? formatScheduled(todo.scheduled_start, todo.scheduled_end) : null;
   return (
@@ -54,7 +54,7 @@ function TaskBody({ todo, week, goalTitle, projectTitle }: { todo: Todo; week?: 
       </span>
       <Link
         href={week ? `/todos?edit=${todo.id}&week=${week}` : `/todos?edit=${todo.id}`}
-        title={`${PRIORITY_LABEL[todo.priority]}${goalTitle ? ` · Goal: ${goalTitle}` : ""}${projectTitle ? ` · Project: ${projectTitle}` : ""} · click to edit`}
+        title={`${PRIORITY_LABEL[todo.priority]}${projectTitle ? ` · Project: ${projectTitle}` : ""} · click to edit`}
         className={`min-w-0 flex-1 break-words hover:underline ${done ? "text-muted line-through" : ""} ${todo.priority === "high" && !done ? "font-medium" : ""}`}
       >
         {todo.priority === "high" && !done && <span aria-label="High priority">! </span>}
@@ -76,7 +76,7 @@ function TaskBody({ todo, week, goalTitle, projectTitle }: { todo: Todo; week?: 
   );
 }
 
-function SortableTask({ todo, week, goalTitle, projectTitle }: { todo: Todo; week?: string; goalTitle?: string; projectTitle?: string }) {
+function SortableTask({ todo, week, projectTitle }: { todo: Todo; week?: string; projectTitle?: string }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: todo.id });
   return (
     <li
@@ -96,7 +96,7 @@ function SortableTask({ todo, week, goalTitle, projectTitle }: { todo: Todo; wee
         ⋮⋮
       </button>
       <SelectBox id={todo.id} title={todo.title} className="mt-0.5" />
-      <TaskBody todo={todo} week={week} goalTitle={goalTitle} projectTitle={projectTitle} />
+      <TaskBody todo={todo} week={week} projectTitle={projectTitle} />
     </li>
   );
 }
@@ -150,7 +150,7 @@ function DayCard({
           {ids.map((id) => {
             const todo = todos.get(id);
             return todo ? (
-              <SortableTask key={id} todo={todo} week={week} goalTitle={maps.goalTitles[todo.goal_id ?? ""]} projectTitle={maps.projectTitles[todo.id]} />
+              <SortableTask key={id} todo={todo} week={week} projectTitle={maps.projectTitles[todo.id]} />
             ) : null;
           })}
           {pending.map((title, i) => (
@@ -194,14 +194,12 @@ export function WeekBoard({
   days,
   today,
   week,
-  goalTitles,
   projectTitles,
 }: {
   todos: Todo[];
   days: string[];
   today: string;
   week?: string;
-  goalTitles: Record<string, string>;
   projectTitles: Record<string, string>;
 }) {
   const [local, setLocal] = useState<{ src: Todo[]; items: BoardItems } | null>(null);
@@ -281,7 +279,7 @@ export function WeekBoard({
     return onItems.length > 0 ? onItems : within;
   };
 
-  const maps: Maps = { goalTitles, projectTitles };
+  const maps: Maps = { projectTitles };
   const [boardHeight, setBoardHeight] = useStoredSize(BOARD_HEIGHT_KEY, BOARD_MIN_PX, BOARD_MAX_PX);
   const firstRow = useRef<HTMLDivElement | null>(null);
   const card = (day: string, compact?: boolean) => (

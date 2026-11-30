@@ -11,7 +11,6 @@ const t = (over: Partial<DashTodo> & { id: string }): DashTodo => ({
   scheduled_start: null,
   scheduled_end: null,
   project_id: null,
-  goal_id: null,
   ...over,
 });
 

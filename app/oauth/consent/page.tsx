@@ -95,7 +95,7 @@ export default async function ConsentPage({
       </dl>
 
       <p className="mt-5 rounded-xl bg-surface px-4 py-3 text-sm text-muted">
-        Approving lets this app read and change your data in this workspace (to-dos, goals, issues) with your permissions.
+        Approving lets this app read and change your data in this workspace (to-dos, projects, issues) with your permissions.
         Only approve apps you trust.
       </p>
 

@@ -70,28 +70,26 @@ export function registerTools(server: McpServer) {
       description:
         "List the user's to-do items, ordered by due date (undated last). " +
         "status: 'open' (default) = todo + in_progress, 'all', or one of todo / in_progress / done. " +
-        "Optionally filter by goal_id. Dates are YYYY-MM-DD in Asia/Jakarta time; the response includes today's date.",
+        "Dates are YYYY-MM-DD in Asia/Jakarta time; the response includes today's date.",
       inputSchema: z.object({
         status: z
           .enum(["open", "all", ...TODO_STATUSES])
           .optional()
           .describe("Which to-dos to return. Default 'open' (todo and in_progress)."),
-        goal_id: idString("goal_id").optional().describe("Only to-dos linked to this goal (get ids from list_goals)."),
         limit: limitField,
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    guarded(async ({ status = "open", goal_id, limit = DEFAULT_LIMIT }, ctx) => {
+    guarded(async ({ status = "open", limit = DEFAULT_LIMIT }, ctx) => {
       const db = dbFor(ctx);
       let query = db
         .from("todos")
-        .select("id, title, description, status, priority, due_date, goal_id, project_id, completed_at, created_at")
+        .select("id, title, description, status, priority, due_date, project_id, completed_at, created_at")
         .order("due_date", { ascending: true, nullsFirst: false })
         .order("created_at", { ascending: true })
         .limit(limit);
       if (status === "open") query = query.in("status", ["todo", "in_progress"]);
       else if (status !== "all") query = query.eq("status", status);
-      if (goal_id) query = query.eq("goal_id", goal_id);
       const { data, error } = await query;
       if (error) return fail(`Could not load to-dos: ${error.message}`);
       return ok({ today: todayISO(), timezone: TIME_ZONE, count: data.length, todos: data });
@@ -104,24 +102,18 @@ export function registerTools(server: McpServer) {
       title: "Add a to-do",
       description:
         "Create a new to-do (status 'todo'). Optionally set a description, priority (default medium), " +
-        "due_date (YYYY-MM-DD, Asia/Jakarta) and link it to a goal via goal_id. " +
+        "due_date (YYYY-MM-DD, Asia/Jakarta). " +
         "Does not create a calendar block.",
       inputSchema: z.object({
         title: z.string().trim().min(1).max(300).describe("Short title of the to-do."),
         description: z.string().trim().max(5000).optional().describe("Optional details."),
         priority: z.enum(PRIORITIES).optional().describe("Default 'medium'."),
         due_date: dateString("due_date").optional().describe("Due date, YYYY-MM-DD. Omit for no date."),
-        goal_id: idString("goal_id").optional().describe("Link to this goal (ids from list_goals)."),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    guarded(async ({ title, description, priority = "medium", due_date, goal_id }, ctx) => {
+    guarded(async ({ title, description, priority = "medium", due_date }, ctx) => {
       const db = dbFor(ctx);
-      if (goal_id) {
-        const { data: goal, error } = await db.from("goals").select("id").eq("id", goal_id).maybeSingle();
-        if (error) return fail(`Could not check the goal: ${error.message}`);
-        if (!goal) return fail("Goal not found. Use list_goals to get a valid goal_id.");
-      }
       const { data, error } = await db
         .from("todos")
         .insert({
@@ -130,9 +122,8 @@ export function registerTools(server: McpServer) {
           status: "todo",
           priority,
           due_date: due_date ?? null,
-          ...(goal_id ? { goal_id } : {}),
         })
-        .select("id, title, description, status, priority, due_date, goal_id")
+        .select("id, title, description, status, priority, due_date")
         .single();
       if (error) return fail(`Could not add the to-do: ${error.message}`);
       return ok({ created: data });
@@ -144,8 +135,7 @@ export function registerTools(server: McpServer) {
     {
       title: "Complete a to-do",
       description:
-        "Mark one to-do as done (completion time is recorded automatically). Does nothing else: " +
-        "goals and goal items are not changed. Get the id from list_todos.",
+        "Mark one to-do as done (completion time is recorded automatically). Does nothing else. Get the id from list_todos.",
       inputSchema: z.object({ id: idString("id").describe("The to-do's id.") }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -160,55 +150,6 @@ export function registerTools(server: McpServer) {
       if (error) return fail(`Could not complete the to-do: ${error.message}`);
       if (!data) return fail("To-do not found.");
       return ok({ completed: data });
-    }),
-  );
-
-  // ----------------------------------------------------------------- Goals
-  server.registerTool(
-    "list_goals",
-    {
-      title: "List goals",
-      description:
-        "List the user's goals, each with its checklist items (ordered by position) and a progress count. " +
-        "status: 'active' (default), 'done' or 'all'.",
-      inputSchema: z.object({
-        status: z.enum(["active", "done", "all"]).optional().describe("Default 'active'."),
-      }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
-    },
-    guarded(async ({ status = "active" }, ctx) => {
-      const db = dbFor(ctx);
-      let goalsQuery = db
-        .from("goals")
-        .select("id, title, description, type, status, created_at, completed_at")
-        .order("created_at", { ascending: true });
-      if (status !== "all") goalsQuery = goalsQuery.eq("status", status);
-      const { data: goals, error } = await goalsQuery;
-      if (error) return fail(`Could not load goals: ${error.message}`);
-      if (goals.length === 0) return ok({ count: 0, goals: [] });
-
-      const { data: items, error: itemsError } = await db
-        .from("goal_items")
-        .select("id, goal_id, title, group_name, note, is_done, position, completed_at")
-        .in(
-          "goal_id",
-          goals.map((g) => g.id),
-        )
-        .order("position", { ascending: true });
-      if (itemsError) return fail(`Could not load goal items: ${itemsError.message}`);
-
-      const result = goals.map((goal) => {
-        const own = (items ?? []).filter((item) => item.goal_id === goal.id);
-        return {
-          ...goal,
-          progress: { done: own.filter((i) => i.is_done).length, total: own.length },
-          items: own.map(({ goal_id, ...rest }) => {
-            void goal_id;
-            return rest;
-          }),
-        };
-      });
-      return ok({ count: result.length, goals: result });
     }),
   );
 
@@ -326,10 +267,10 @@ export function registerTools(server: McpServer) {
       const nextEnd = addDaysISO(weekStart, 11);
 
       // Query yang sama dengan halaman /summary (tanpa bagian kalender Google).
-      const [done, issues, plan, goals, projects, phases, clients] = await Promise.all([
+      const [done, issues, plan, projects, phases, clients] = await Promise.all([
         db
           .from("todos")
-          .select("title, goal_id, project_id, phase_id")
+          .select("title, project_id, phase_id")
           .eq("status", "done")
           .gte("completed_at", `${weekStart}T00:00:00${WIB}`)
           .lt("completed_at", `${addDaysISO(weekEnd, 1)}T00:00:00${WIB}`)
@@ -343,20 +284,17 @@ export function registerTools(server: McpServer) {
           .order("created_at", { ascending: true }),
         db
           .from("todos")
-          .select("title, goal_id, project_id, phase_id, due_date")
+          .select("title, project_id, phase_id, due_date")
           .neq("status", "done")
           .not("due_date", "is", null)
           .lte("due_date", nextEnd)
           .order("due_date", { ascending: true }),
-        db.from("goals").select("id, title"),
         db.from("projects").select("id, name, client_id, status, target_date"),
         db.from("project_phases").select("*"),
         db.from("clients").select("id, canonical_name"),
       ]);
-      const failed = [done, issues, plan, goals, projects, phases, clients].find((r) => r.error);
+      const failed = [done, issues, plan, projects, phases, clients].find((r) => r.error);
       if (failed?.error) return fail(`Could not build the summary: ${failed.error.message}`);
-
-      const goalTitles = new Map((goals.data ?? []).map((g) => [g.id, g.title]));
       const clientNames = new Map((clients.data ?? []).map((c) => [c.id, c.canonical_name]));
       const allProjects = projects.data ?? [];
       const projectNames = new Map(
@@ -367,7 +305,6 @@ export function registerTools(server: McpServer) {
       );
       const phaseRows = phases.data ?? [];
       const phaseNames = new Map(phaseRows.map((ph) => [ph.id, ph.name]));
-      const goalOf = (id: string | null) => (id ? (goalTitles.get(id) ?? null) : null);
       const projectOf = (id: string | null) => (id ? (projectNames.get(id) ?? null) : null);
       const phaseOf = (id: string | null) => (id ? (phaseNames.get(id) ?? null) : null);
 
@@ -391,7 +328,6 @@ export function registerTools(server: McpServer) {
         weekEnd,
         done: (done.data ?? []).map((t) => ({
           title: t.title,
-          goalTitle: goalOf(t.goal_id),
           projectTitle: projectOf(t.project_id),
           phaseTitle: phaseOf(t.phase_id),
         })),
@@ -405,7 +341,6 @@ export function registerTools(server: McpServer) {
         tasks: (plan.data ?? []).map((t) => ({
           title: t.title,
           dueDate: t.due_date,
-          goalTitle: goalOf(t.goal_id),
           projectTitle: projectOf(t.project_id),
           phaseTitle: phaseOf(t.phase_id),
         })),

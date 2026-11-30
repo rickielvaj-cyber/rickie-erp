@@ -1,5 +1,5 @@
 /**
- * Kelas Tailwind untuk <select> yang pilihan kosongnya (value="") sedang terpilih: teksnya abu-abu ("No goal", "No project"),
+ * Kelas Tailwind untuk <select> yang pilihan kosongnya (value="") sedang terpilih: teksnya abu-abu ("No project"),
  * supaya terlihat kosong dan berbeda dari nilai yang benar-benar dipilih. Memakai :has() (peramban modern); di peramban lama
  * teksnya tetap hitam, tidak ada yang rusak.
  */

@@ -12,7 +12,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: "Personal Workspace — ERP Consultant",
-  description: "Personal workspace: Knowledge Base, To-Do, Notes, Goals, Issue Log, and Weekly Summary.",
+  description: "Personal workspace: Knowledge Base, To-Do, Notes, Projects, Issue Log, and Weekly Summary.",
   applicationName: "Personal Workspace",
   icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "Workspace", statusBarStyle: "default" },

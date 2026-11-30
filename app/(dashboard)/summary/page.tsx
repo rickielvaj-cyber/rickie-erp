@@ -32,10 +32,10 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
   const calendar = authUser
     ? await loadSummaryCalendar(supabase, authUser.id, weekStart, weekEnd, includeOthers)
     : { blocks: [], otherEvents: [], note: null };
-  const [doneResult, issuesResult, planResult, goalsResult, projectsResult, phasesResult, clientsResult, savedResult] = await Promise.all([
+  const [doneResult, issuesResult, planResult, projectsResult, phasesResult, clientsResult, savedResult] = await Promise.all([
     supabase
       .from("todos")
-      .select("id, title, goal_id, project_id, phase_id")
+      .select("id, title, project_id, phase_id")
       .eq("status", "done")
       .gte("completed_at", `${weekStart}T00:00:00${WIB}`)
       .lt("completed_at", `${addDaysISO(weekEnd, 1)}T00:00:00${WIB}`)
@@ -50,20 +50,16 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
     // Belum selesai dan terjadwal sampai Jumat minggu depan (termasuk yang terlewat).
     supabase
       .from("todos")
-      .select("id, title, goal_id, project_id, phase_id, due_date, calendar_event_id, scheduled_start, scheduled_end")
+      .select("id, title, project_id, phase_id, due_date, calendar_event_id, scheduled_start, scheduled_end")
       .neq("status", "done")
       .not("due_date", "is", null)
       .lte("due_date", nextEnd)
       .order("due_date", { ascending: true }),
-    supabase.from("goals").select("id, title"),
     supabase.from("projects").select("id, name, client_id, status, target_date"),
     supabase.from("project_phases").select("*"),
     supabase.from("clients").select("id, canonical_name"),
     supabase.from("weekly_summaries").select("summary_text, plan_text, updated_at").eq("week_start", weekStart).maybeSingle(),
   ]);
-
-  const goalTitles = new Map((goalsResult.data ?? []).map((g) => [g.id, g.title]));
-  const goalOf = (id: string | null) => (id ? (goalTitles.get(id) ?? null) : null);
   const allProjects = projectsResult.data ?? [];
   const projectRows = allProjects.filter((p) => p.status !== "done");
   const projectNames = new Map<string, string>();
@@ -96,14 +92,13 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
   const issues = issuesResult.data ?? [];
   const plan = planResult.data ?? [];
   const fetchError =
-    doneResult.error ?? issuesResult.error ?? planResult.error ?? goalsResult.error ?? projectsResult.error ?? phasesResult.error ?? clientsResult.error ?? savedResult.error;
+    doneResult.error ?? issuesResult.error ?? planResult.error ?? projectsResult.error ?? phasesResult.error ?? clientsResult.error ?? savedResult.error;
 
   const summaryText = buildSummaryText({
     weekStart,
     weekEnd,
     done: done.map((t) => ({
       title: t.title,
-      goalTitle: goalOf(t.goal_id),
       projectTitle: projectOf(t.project_id),
       phaseTitle: phaseOf(t.phase_id),
     })),
@@ -111,7 +106,6 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
     projects: projectStatus,
     timeBlocks: calendar.blocks.map((b) => ({
       minutes: b.minutes,
-      goalTitle: goalOf(b.goal_id),
       projectTitle: projectOf(b.project_id),
     })),
     otherEvents: calendar.otherEvents,
@@ -123,7 +117,6 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
       title: t.title,
       dueDate: t.due_date,
       time: t.calendar_event_id ? formatScheduled(t.scheduled_start, t.scheduled_end) : null,
-      goalTitle: goalOf(t.goal_id),
       projectTitle: projectOf(t.project_id),
       phaseTitle: phaseOf(t.phase_id),
     })),

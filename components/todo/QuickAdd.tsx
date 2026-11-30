@@ -21,13 +21,11 @@ function defaultTimes(): { start: string; end: string } {
  */
 export function QuickAdd({
   date,
-  goalId,
   calendarConnected,
   placeholder = "+ Write a new task, then press Enter",
   ariaLabel = "New task for today",
 }: {
   date: string;
-  goalId?: string;
   calendarConnected: boolean;
   placeholder?: string;
   ariaLabel?: string;
@@ -66,7 +64,6 @@ export function QuickAdd({
 
   return (
     <form ref={formRef} onSubmit={submit} className="flex flex-col gap-2">
-      {goalId && <input type="hidden" name="goal_id" value={goalId} />}
       <div className="flex items-center gap-2">
         <input
           ref={titleRef}

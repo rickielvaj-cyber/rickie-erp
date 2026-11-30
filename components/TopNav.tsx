@@ -24,7 +24,6 @@ const PRIMARY: NavLink[] = [
 const SECONDARY: NavLink[] = [
   { href: "/knowledge-base", label: "Knowledge Base" },
   { href: "/projects", label: "Projects" },
-  { href: "/goals", label: "Goals" },
   { href: "/issues", label: "Issue Log" },
   { href: "/summary", label: "Weekly Summary" },
 ];

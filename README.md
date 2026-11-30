@@ -7,7 +7,7 @@ Yang ada sekarang (rincian tiap fitur di bagian "Fitur Fase 1" di bawah):
 - **Beranda** (dashboard setelah login), **To-Do List** (panel Hari ini, papan mingguan seret-lepas, Upcoming, ubah massal),
   **Kalender** Google (time blocking, warna dan legenda, tampilan bulan, kalender tambahan hanya-baca).
 - **Knowledge Base** — 18 modul (lihat `lib/kb/modules.ts`), banyak entri per modul, full-text search, edit inline.
-- **Issue Log**, **Projects** (fase, partner, to-do/issue tertaut), **Clients**, **Goals**, **Notes** (catatan cepat + AI atas
+- **Issue Log**, **Projects** (fase, partner, to-do/issue tertaut), **Clients**, **Notes** (catatan cepat + AI atas
   perintahmu sendiri), **Ringkasan Mingguan** (riwayat + rekap bulanan), **Export**.
 - **Focus** (Pomodoro dengan poin, tombol melayang), **Pencarian** (semantik + kata persis), **server MCP** untuk Claude.ai.
 - Situs bisa dipasang di HP (PWA), data dibackup mingguan (terenkripsi), dan setiap PR diperiksa otomatis (lihat "Pemeriksaan otomatis").
@@ -123,6 +123,10 @@ supabase db push
   otomatis: > 30 hari dan di atas 500 baris dibuang). RLS menyala TANPA policy (seperti `google_connections`): hanya server dengan service role yang bisa menulis dan membaca,
   tidak ada akses dari browser. `log_error` hanya bisa dipanggil `service_role` (bukan `anon`/`authenticated`). Hanya menambah tabel dan fungsi (tanpa DROP). Diterapkan per
   bagian; tabel dan fungsi aman diulang. Sebelum diterapkan aplikasi tetap jalan: pencatatan diam.
+- `0035_goals_to_projects.sql` — memindahkan data Goals yang ada menjadi proyek (fitur Goals dihapus dari situs): klien "Personal", satu proyek per goal,
+  satu fase per grup item (item jadi daftar centang di catatan fase), to-do tertaut ikut ke proyeknya. **Tanpa DROP dan tanpa DELETE**: tabel `goals`/`goal_items`
+  dan `todos.goal_id` tetap ada sebagai arsip. Empat bagian, tiap bagian aman diulang (penanda "(Converted from goal <id>)" di catatan proyek). Proyek baru
+  belum ikut pencarian sampai **Settings → Reindex Search** dijalankan (itu juga membersihkan entri pencarian "goal" lama). Aplikasi tetap jalan tanpanya.
 - `0029_color_legend.sql` — tabel `color_legend` (satu baris per pengguna: `names` = objek JSON colorId Google "1".."11" -> nama pendek buatan
   pengguna untuk legenda warna blok kalender; RLS pemilik; `names` harus objek JSON dan maks. 1500 karakter). Hanya nama, tidak mengubah data lain.
   Policy dibuat tanpa DROP (jalankan sekali). **Aman bila kode live lebih dulu**: sebelum tabel ada, kalender tetap jalan dengan legenda lokal di
@@ -205,7 +209,7 @@ jangan sampai ke-commit atau ke-set sebagai env var publik.
 ### 4b. Search semantik (Fase 4)
 
 Kolom pencarian di menu atas (atau tekan `/`) mencari **semua** konten sekaligus: Knowledge Base,
-Projects, Issues, dan Goals. Hasil digabung dari dua cara: **arti** (embedding Gemini + kemiripan
+Projects, dan Issues. Hasil digabung dari dua cara: **arti** (embedding Gemini + kemiripan
 kosinus pgvector) dan **kata persis** (kode akun, nama klien, dsb), lalu dikelompokkan per jenis.
 Tabel sumber hanya dibaca, tidak diubah.
 
@@ -214,7 +218,7 @@ kata persis, dengan dua pelengkap tanpa Gemini (`lib/search/issues.ts`): issue d
 (selalu mutakhir, tidak menunggu indeks), dan kalimat panjang ("gagal closing karena belum mapping") cukup cocok
 sebagian: kata penghubung dibuang, satu-dua kata harus semuanya ada, tiga kata atau lebih cukup 60%. Hasil issue
 diselipkan bergantian dengan hasil kata persis lain supaya tidak tergeser ratusan entri KB. Halaman `/search` punya
-chip filter jenis (All, Knowledge Base, Issues, Projects, Goals, Clients & Partners); chip Issues hanya mencari issue
+chip filter jenis (All, Knowledge Base, Issues, Projects, Clients & Partners); chip Issues hanya mencari issue
 dan tidak memanggil Gemini sama sekali. Tanpa migrasi. Daftar jenis yang di-embed ada di `EMBEDDED_TYPES`
 (`lib/search/types.ts`). Catatan: nama klien dan catatan **Projects** ikut terkirim; hapus `project` dari
 daftar itu bila tidak diinginkan.
@@ -237,7 +241,7 @@ Setelah itu:
   **`SUPABASE_SERVICE_ROLE_KEY`** sebagai env var Production di Vercel, karena cron tidak punya sesi login.
   Service role melewati RLS: simpan hanya di Vercel (terenkripsi), jangan di repo. Tanpa kedua variabel itu
   cron menjawab 503 dan auto-reindex mati; tombol manual di Settings tetap berfungsi.
-- **Langsung setelah menyimpan**: mengubah entri KB, proyek (termasuk fase/partner), goal (termasuk item), issue
+- **Langsung setelah menyimpan**: mengubah entri KB, proyek (termasuk fase/partner), issue
   atau klien memicu pembaruan indeks di latar belakang (setelah respons terkirim, jadi menyimpan tidak jadi
   lambat). Hanya konten yang berubah yang di-embed. Kalau kuota Gemini habis atau jaringan gagal, penyimpanan
   tetap berhasil dan sisanya diselesaikan cron harian atau tombol di Settings.
@@ -373,17 +377,17 @@ Buka [http://localhost:3000](http://localhost:3000) — akan redirect ke `/login
 
 ## Fitur Fase 1
 
-- **To-Do** (`/todos`): panel Hari ini + pelacak mingguan. Tiap tugas bisa dikaitkan ke satu
-  **Goal** (dropdown di form, filter Goal). Tugas **Terlewat** punya tombol "Pindah ke hari ini".
-  Hapus memakai toast **Urungkan** (6 detik). Mencentang tugas **tidak** mengubah Goal.
+- **To-Do** (`/todos`): panel Hari ini + pelacak mingguan. Tugas **Terlewat** punya tombol "Pindah ke hari ini".
+  Hapus memakai toast **Urungkan** (6 detik).
   **Seret dan lepas** di pelacak mingguan: seret tugas ke hari lain, atau ubah urutannya dalam satu hari (urutan tersimpan
   di `sort_order`). Mouse: seret langsung; layar sentuh: tekan-tahan sebentar lalu seret; keyboard: fokus ke pegangan ⋮⋮, Spasi
   untuk mengambil, panah untuk memindahkan, Spasi untuk menaruh. Tugas yang tertaut ke blok Google Calendar ikut memindahkan
   bloknya ke hari tujuan (jam tetap). Panel "Hari ini" di atas tidak bisa diseret, tapi mengikuti urutan yang sama.
-- **Goals** (`/goals`): target jangka panjang dengan checklist. Item punya grup (`group_name`
-  jadi judul), catatan, dan urutan (↑↓ dalam grup). Progres = item selesai / total. Goal
-  **diselesaikan manual** lewat checkbox, tidak otomatis dari item atau to-do, dan tidak muncul
-  di daftar to-do harian.
+- **Goals dihapus**: target jangka panjang kini dibuat sebagai **Project** (fase = tahap, to-do = langkah). Menu, halaman `/goals`, kolom
+  Goal di form to-do, filter Goal, edit massal Goal, tool MCP `list_goals`, dan pengelompokan "Goal" di ringkasan mingguan sudah dibuang.
+  Tabel `goals` dan `goal_items` serta kolom `todos.goal_id` sengaja DIBIARKAN di database sebagai arsip (masih ikut Export; tidak ada DROP).
+  Migrasi `0035_goals_to_projects.sql` memindahkan data lama: tiap goal jadi proyek di klien "Personal", grup item jadi fase (item tertaut
+  jadi daftar centang `[x]`/`[ ]` di catatan fase, bukan to-do, supaya daftar Hari ini tidak kebanjiran), to-do tertaut ikut ke proyeknya.
 - **Issue Log** (`/issues`): tanggal (default hari ini), klien, modul, kategori (10 pilihan di
   `lib/issues.ts`), deskripsi, akar masalah, resolusi. Klien & modul = teks bebas dengan
   autocomplete dari nilai yang pernah dipakai. Filter klien/modul/kategori/bulan, plus hitungan
@@ -431,15 +435,15 @@ Buka [http://localhost:3000](http://localhost:3000) — akan redirect ke `/login
 - **To-do dan kalender dari form** (`/todos`, `app/(dashboard)/todos/actions.ts`): form New/Edit task punya kolom **From/To** (jam WIB, opsional, hanya tampil bila Google tersambung). Mengisi keduanya membuat blok di Google Calendar yang tertaut ke to-do; pada to-do yang sudah tertaut, mengubah tanggal/jam di form menggeser acaranya di Google (Google dulu: bila gagal, tidak ada yang berubah), dan kotak **Remove from calendar** melepas serta menghapus acaranya. Kotak "tugas baru" di atas daftar Hari ini punya tombol **Calendar** (tanggal + jam) untuk hal yang sama. Setelah menyimpan, halaman tetap di minggu yang sedang dilihat (`?week=`, dibawa lewat field tersembunyi `week` dan tautan Add task/Edit); tugas baru tanpa `?week=` membuka minggu tanggalnya bila bukan minggu ini.
 - **Edit massal to-do** (panel Today di `/todos`, `components/todo/BatchSelection.tsx`, `lib/todo-batch.ts`): kotak pilihan **tidak tampil secara bawaan** (supaya tidak tertukar dengan kotak "tandai selesai"); tombol **Select** di atas daftar membuka mode memilih, dan **Done** atau **Esc** (atau selesai menerapkan perubahan) menutupnya dan mengosongkan pilihan. Dalam mode itu ada kotak centang di tiap to-do
   dan di tiap grup (Overdue, Today, proyek). Setelah ada yang dipilih, bar di bawah layar mengubah sekaligus: tanggal (Today /
-  Tomorrow / Next Mon / No date / tanggal bebas), prioritas, status, goal, proyek + fase, atau menghapus. Pilihan yang dibiarkan
+  Tomorrow / Next Mon / No date / tanggal bebas), prioritas, status, proyek + fase, atau menghapus. Pilihan yang dibiarkan
   "no change" tidak disentuh; mengganti proyek tanpa memilih fase mengosongkan fasenya. To-do yang tertaut ke blok kalender
   tetap mengikuti bloknya untuk tanggal (kolom lain tetap berubah; pesan hasil menyebut berapa yang tanggalnya dipertahankan).
   **Papan mingguan** punya tombol **Select** sendiri (instance `BatchSelection` terpisah): kotak di tiap to-do plus kotak "pilih
   semua" di header tiap hari, dengan bar aksi dan aturan yang sama. Membuka mode memilih di Today menutup yang di papan, dan
   sebaliknya (event `batch-select-start`). Menyeret to-do tetap bisa, juga saat mode memilih aktif.
   **Halaman proyek** (`/projects/[id]`) juga punya tombol **Select**: kotak di tiap to-do dan kotak "pilih semua" di tiap fase
-  (serta grup "Not in any phase"); fase atau hari tanpa to-do tidak menampilkan kotak. Tujuan pindah proyek/fase dan goal
-  diambil dari semua proyek yang belum selesai dan goal aktif; to-do yang dipindah ke proyek lain hilang dari halaman ini.
+  (serta grup "Not in any phase"); fase atau hari tanpa to-do tidak menampilkan kotak. Tujuan pindah proyek/fase
+  diambil dari semua proyek yang belum selesai; to-do yang dipindah ke proyek lain hilang dari halaman ini.
   Maksimal 200 to-do per aksi; masukan divalidasi di server. Di HP, kolom ubah terlipat di balik tombol "Edit…". Belum ada di
   pelacak mingguan (seret-lepas) dan halaman Proyek.
 - **Halaman proyek tanpa lempar-lemparan** (`/projects/[id]`): semua dikerjakan di halaman itu. Tiap fase bisa **dilipat/dibuka**
@@ -448,7 +452,7 @@ Buka [http://localhost:3000](http://localhost:3000) — akan redirect ke `/login
   **Fase baru** dibuat lewat tombol "+ New phase" di atas daftar (kartu "New phase": nama + tanggal mulai/target opsional), jelas
   berbeda dari kotak "Add a to-do to <fase>" di dalam tiap fase. **Edit to-do di tempat** (klik judul atau "Edit"): judul, **Due
   date**, prioritas, fase tanpa pindah halaman (server action `updateProjectTodo`, validasi `lib/todo-inline.ts`); tanggal to-do
-  yang tertaut blok kalender dikunci karena milik blok, jam blok/goal/deskripsi lewat tautan "Time block, goal & more" ke editor
+  yang tertaut blok kalender dikunci karena milik blok, jam blok/deskripsi lewat tautan "Time block & more" ke editor
   penuh. Kotak tanggal di form tambah to-do kini berlabel "Due". "Edit" fase tidak lagi melompat ke atas.
 - **Pengingat tenggat** (`components/DeadlineReminders.tsx`, `lib/deadlines.ts`, `GET /api/deadlines`): di kiri atas layar (semua halaman
   setelah login) muncul kartu untuk proyek dan fase yang tenggatnya (`target_date`) **hari ini**, **dalam 3 hari**, atau **baru lewat**
@@ -481,7 +485,7 @@ Buka [http://localhost:3000](http://localhost:3000) — akan redirect ke `/login
 - **Pemilih klien berketik** (form Proyek baru, `components/ClientPicker.tsx`): ketik sebagian nama atau alias (urutan kata bebas),
   pilih dengan klik atau panah + Enter; wajib memilih dari daftar.
 - **Hapus langsung**: tombol Delete (dengan konfirmasi) di daftar Notes dan di tiap to-do pada halaman Proyek.
-- Pilihan kosong di form ("No goal", "No project", "No phase") tampil abu-abu (`lib/ui.ts`).
+- Pilihan kosong di form ("No project", "No phase") tampil abu-abu (`lib/ui.ts`).
 - **AI notes** (panel "AI" di bawah editor catatan, dan `/notes/ask`; `lib/ai/*`, `app/(dashboard)/notes/ai-actions.ts`): **Tidy meeting
   notes** (ringkasan, keputusan, action item, pertanyaan terbuka), **Summarize**, **Add action items to To-Do** (hanya yang kamu
   centang), dan **Ask AI** (tanya sampai 5 catatan pilihanmu). Prinsip privasi: (1) tidak ada yang dikirim kecuali kamu menekan
@@ -498,15 +502,15 @@ Buka [http://localhost:3000](http://localhost:3000) — akan redirect ke `/login
   sumber pihak ketiga, Google dapat memakai konten tier gratis untuk memperbaiki produknya (tier berbayar tidak); periksa syarat
   resminya sebelum memasukkan isi yang sensitif. Kuota gratis terbatas; bila habis muncul pesan "quota reached".
 - **Ringkasan Mingguan** (`/summary`): pilih minggu (Senin–Jumat). Menghasilkan "Summary of This
-  Week" (tugas selesai per Goal + issue per klien) dan "Next Week Plan" (tugas belum selesai,
+  Week" (tugas selesai per Proyek + issue per klien) dan "Next Week Plan" (tugas belum selesai,
   termasuk yang terlewat, sampai Jumat minggu depan). Kedua kolom bisa diedit lalu disalin ke
   YonWork. Tombol **Save** menyimpan teks minggu itu (satu baris per minggu, `weekly_summaries`); membuka minggu itu
   lagi menampilkan teks tersimpan, "Reset to template" membangun ulang dari data, "Delete saved text" menghapus simpanannya.
   `/summary/history` mendaftar minggu yang disimpan (per bulan, dengan jumlah tugas/issue/jam dari teksnya) dan
-  `/summary/monthly?month=YYYY-MM` membuat rekap bulanan berupa angka (tugas per Proyek/Goal, issue per klien/modul/kategori, jam
+  `/summary/monthly?month=YYYY-MM` membuat rekap bulanan berupa angka (tugas per Proyek, issue per klien/modul/kategori, jam
   terblokir, status proyek) langsung dari data (`buildMonthlyText`). Bila Google Calendar tersambung, "Summary of This Week"
   punya bagian **Time blocked**: total jam blok kalender (Senin–Jumat) yang tertaut ke to-do, per
-  Proyek/Goal/Other (`lib/google/summary-blocks.ts`). Jam diambil langsung dari Google (to-do
+  Proyek/Other (`lib/google/summary-blocks.ts`). Jam diambil langsung dari Google (to-do
   disinkronkan dulu); bila Google tidak terbaca dipakai jam tersimpan terakhir, dengan catatan di
   halaman. Acara yang TIDAK tertaut ke to-do (rapat, pribadi) tidak ikut kecuali kamu klik
   "Include them" (`?calendar=all`). "Next Week Plan" menambahkan jam blok pada to-do yang tertaut,
@@ -519,7 +523,7 @@ Buka [http://localhost:3000](http://localhost:3000) — akan redirect ke `/login
 
 ## MCP server untuk Claude.ai (OAuth Supabase)
 
-Endpoint `https://beginner-erp-guide.vercel.app/api/mcp` (Streamable HTTP) memberi Claude.ai akses ke to-do, goal, issue log, dan weekly summary
+Endpoint `https://beginner-erp-guide.vercel.app/api/mcp` (Streamable HTTP) memberi Claude.ai akses ke to-do, issue log, dan weekly summary
 (tanpa tool hapus). Login lewat OAuth 2.1 Supabase; halaman consent di `/oauth/consent`. Token divalidasi lewat JWKS (issuer, audience, exp, dan
 klaim `client_id`), lalu data dibaca dengan token itu sendiri sehingga RLS berlaku (tanpa service role key).
 
@@ -553,7 +557,7 @@ di GitHub (Settings → Branches → Require status checks to pass → pilih "Ty
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 3. **Jangan** pernah menaruh `SUPABASE_SERVICE_ROLE_KEY` / `SEED_USER_ID` di Vercel.
 4. Migrasi database dijalankan di Supabase (Setup #3), bukan oleh Vercel.
-5. Cek setelah deploy: login, buka `/todos`, `/goals`, `/issues`, `/summary`, dan unduh Export.
+5. Cek setelah deploy: login, buka `/todos`, `/projects`, `/issues`, `/summary`, dan unduh Export.
 
 ## Struktur
 
@@ -562,8 +566,7 @@ app/page.tsx              Home publik (hero + kartu fitur; angka ringkas cuma ka
 app/login/                halaman login (Supabase Auth, email/password)
 components/TopNav.tsx     menu atas sticky (di root layout, ada di semua halaman): Home, To-Do List (pil yang disorot), Notes | halaman lain; Clients, Focus, Settings, ekspor ada di menu avatar
 app/(dashboard)/          penjaga login untuk halaman-halaman privat di bawahnya
-app/(dashboard)/todos/    modul To-Do List (panel Hari ini + pelacak mingguan, terhubung ke Goals)
-app/(dashboard)/goals/    modul Goals: daftar + detail checklist (grup, urutan, centang)
+app/(dashboard)/todos/    modul To-Do List (panel Hari ini + pelacak mingguan)
 app/(dashboard)/issues/   modul Issue Log
 app/(dashboard)/clients/  master klien dan partner
 app/(dashboard)/projects/ modul Projects: daftar per klien + detail (fase masing-masing dengan daftar to-do sendiri, partner, issue)

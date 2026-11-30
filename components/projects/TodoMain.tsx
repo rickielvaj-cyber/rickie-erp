@@ -22,7 +22,7 @@ export type TodoMainData = {
 
 /**
  * Judul, tanggal jatuh tempo, dan tombol Edit sebuah to-do di halaman Proyek. Mengedit terjadi DI TEMPAT (judul, due date, prioritas, fase) tanpa
- * pindah halaman; hal lain (jam blok kalender, goal, deskripsi) ada di "Time block, goal & more", tautan ke editor penuh yang kembali ke halaman ini.
+ * pindah halaman; hal lain (jam blok kalender, deskripsi) ada di "Time block & more", tautan ke editor penuh yang kembali ke halaman ini.
  * `actions` = tombol Delete (dirender server) yang tampil di samping Edit.
  */
 export function TodoMain({
@@ -144,7 +144,7 @@ export function TodoMain({
           Cancel
         </button>
         <Link href={fullEditHref} className="ml-auto text-sm text-muted underline underline-offset-4 hover:text-foreground">
-          Time block, goal &amp; more →
+          Time block &amp; more →
         </Link>
       </div>
     </form>

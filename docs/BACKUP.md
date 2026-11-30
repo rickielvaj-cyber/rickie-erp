@@ -7,7 +7,7 @@ minggu, dienkripsi, dan disimpan di luar Supabase dan Vercel.
 
 | Ikut backup | Tidak ikut backup |
 |---|---|
-| Semua tabel aplikasi: to-do, goal, item goal, Issue Log, klien/partner, proyek, **225 entri Knowledge Base** | **Akun login** (`auth.users`), lihat langkah restore |
+| Semua tabel aplikasi: to-do, goal (arsip), Issue Log, klien/partner, proyek, **225 entri Knowledge Base** | **Akun login** (`auth.users`), lihat langkah restore |
 | Struktur tabel, policy RLS, fungsi, trigger | **Isi indeks pencarian** (`search_index`, hanya strukturnya). Bisa dibuat ulang lewat Settings → Reindex Search. **Token Google Calendar** (`google_connections`, hanya strukturnya): setelah restore klik "Connect Google Calendar" lagi |
 |  | **File gambar KB** di Storage (±1.200 gambar). Sumbernya tetap file Word asli Rickie; simpan file itu |
 |  | **File di Storage selain lampiran**: gambar KB (lihat atas). File lampiran **ikut backup tersendiri** (job `attachments`, di bawah), tetapi baru aktif setelah rahasia `SUPABASE_SERVICE_ROLE_KEY` dipasang |
@@ -131,7 +131,7 @@ dihubungkan ke akun **baru**:
    sed "s/UID-LAMA/UID-BARU/g" backup.sql > restore.sql
    ```
 5. Jalankan `restore.sql` di **SQL Editor** (tempel isinya), atau `psql "$SUPABASE_DB_URL" -f restore.sql`.
-6. Buka situs, cek to-do, Goals, Issue Log, Clients, dan KB. Isi Search belum ada (indeks pencarian tidak ikut backup): buka **Settings → Reindex Search**; kalau ada pesan "N still waiting" tekan lagi setelah semenit, lalu tunggu kartu jumlahnya cocok.
+6. Buka situs, cek to-do, Projects, Issue Log, Clients, dan KB. Isi Search belum ada (indeks pencarian tidak ikut backup): buka **Settings → Reindex Search**; kalau ada pesan "N still waiting" tekan lagi setelah semenit, lalu tunggu kartu jumlahnya cocok.
 7. **Lampiran:** buat ulang bucket `attachments` beserta policy-nya dengan menjalankan bagian Storage dari
    `supabase/migrations/0024_attachments.sql` di SQL Editor (dari `insert into storage.buckets` sampai tiga `create policy ... on storage.objects`;
    tabel `attachments` sendiri sudah pulih dari backup database, jangan dijalankan lagi). Lalu buka backup lampiran (di atas) dan jalankan, dengan UID yang sama seperti di langkah 3-4:

@@ -22,7 +22,6 @@ function readTodoFields(formData: FormData) {
   const status = String(formData.get("status") ?? "todo") as TodoStatus;
   const priority = String(formData.get("priority") ?? "medium") as TodoPriority;
   const dueDate = String(formData.get("due_date") ?? "").trim();
-  const goalId = String(formData.get("goal_id") ?? "").trim();
   const projectId = String(formData.get("project_id") ?? "").trim();
   const phaseId = String(formData.get("phase_id") ?? "").trim();
 
@@ -32,7 +31,6 @@ function readTodoFields(formData: FormData) {
     status,
     priority,
     due_date: dueDate || null,
-    goal_id: UUID_RE.test(goalId) ? goalId : null,
     project_id: UUID_RE.test(projectId) ? projectId : null,
     // Fase hanya berarti kalau proyeknya dipilih; kecocokan fase-proyek diperiksa di withValidPhase.
     phase_id: UUID_RE.test(projectId) && UUID_RE.test(phaseId) ? phaseId : null,
@@ -56,7 +54,6 @@ async function withValidPhase<T extends { project_id: string | null; phase_id: s
 
 function revalidateTodoViews() {
   revalidatePath("/todos");
-  revalidatePath("/goals", "layout"); // daftar goal + detail menampilkan to-do tertaut
   revalidatePath("/projects", "layout"); // status fase proyek mengikuti to-do-nya (trigger database)
   revalidatePath("/summary");
   revalidatePath("/");
@@ -224,7 +221,6 @@ export async function createTodoQuick(formData: FormData): Promise<QuickAddResul
   const title = String(formData.get("title") ?? "").trim();
   const dateRaw = String(formData.get("date") ?? "").trim();
   const date = isISODate(dateRaw) ? dateRaw : todayISO();
-  const goalId = String(formData.get("goal_id") ?? "").trim();
   if (!title) return { ok: false, error: "Write a title first." };
   if (title.length > 500) return { ok: false, error: "The title is too long." };
   const range = parseOptionalRange(formData.get("start_time"), formData.get("end_time"));
@@ -235,7 +231,7 @@ export async function createTodoQuick(formData: FormData): Promise<QuickAddResul
   const supabase = await createClient();
   const { data: created, error } = await supabase
     .from("todos")
-    .insert({ title, description: null, status: "todo", priority: "medium", due_date: date, goal_id: UUID_RE.test(goalId) ? goalId : null })
+    .insert({ title, description: null, status: "todo", priority: "medium", due_date: date })
     .select("id")
     .single();
   if (error || !created) return { ok: false, error: error?.message ?? "Could not save the task." };
@@ -272,7 +268,6 @@ export async function restoreTodo(todo: Todo) {
     ["todo", "in_progress", "done"].includes(todo.status) &&
     ["low", "medium", "high"].includes(todo.priority) &&
     (todo.due_date === null || isISODate(todo.due_date)) &&
-    (todo.goal_id === null || UUID_RE.test(todo.goal_id)) &&
     (todo.project_id === null || UUID_RE.test(todo.project_id)) &&
     (todo.phase_id === null || UUID_RE.test(todo.phase_id)) &&
     !Number.isNaN(Date.parse(todo.created_at));
@@ -286,7 +281,6 @@ export async function restoreTodo(todo: Todo) {
     status: todo.status,
     priority: todo.priority,
     due_date: todo.due_date,
-    goal_id: todo.goal_id,
     project_id: todo.project_id,
     phase_id: todo.phase_id,
     completed_at: todo.completed_at,
@@ -294,12 +288,11 @@ export async function restoreTodo(todo: Todo) {
   };
   let { error } = await supabase.from("todos").insert(row);
 
-  // Goal, proyek, atau fasenya sudah dihapus sejak tugas ini dihapus -> kembalikan tugasnya tanpa
-  // tautan yang hilang. Dicoba dari yang paling kecil dilepas: fase, lalu goal, lalu proyek.
+  // Proyek atau fasenya sudah dihapus sejak tugas ini dihapus -> kembalikan tugasnya tanpa
+  // tautan yang hilang. Dicoba dari yang paling kecil dilepas: fase, lalu proyek.
   const fallbacks = [
     { ...row, phase_id: null },
-    { ...row, phase_id: null, goal_id: null },
-    { ...row, phase_id: null, goal_id: null, project_id: null },
+    { ...row, phase_id: null, project_id: null },
   ];
   for (const attempt of fallbacks) {
     if (error?.code !== "23503") break;
@@ -334,13 +327,13 @@ export async function addTodoForDay(date: string, rawTitle: string): Promise<Qui
   const user = await getAuthUser();
   if (!user) return { ok: false, error: "Your session has expired. Log in again." };
   const supabase = await createClient();
-  const { error } = await supabase.from("todos").insert({ title, description: null, status: "todo", priority: "medium", due_date: date, goal_id: null });
+  const { error } = await supabase.from("todos").insert({ title, description: null, status: "todo", priority: "medium", due_date: date });
   if (error) return { ok: false, error: error.message };
   revalidateTodoViews();
   return { ok: true };
 }
 
-// Tugas yang terlewat (belum selesai) dipindah ke hari ini. Tidak mengubah status/goal.
+// Tugas yang terlewat (belum selesai) dipindah ke hari ini. Tidak mengubah status.
 export async function moveTodoToToday(id: string, today: string) {
   if (!isISODate(today)) return;
 
@@ -439,10 +432,6 @@ export async function batchUpdateTodos(raw: unknown): Promise<BatchResult> {
   const { ids, patch } = parsed;
   const supabase = await createClient();
 
-  if (patch.goal_id) {
-    const { data } = await supabase.from("goals").select("id").eq("id", patch.goal_id).maybeSingle();
-    if (!data) return { ok: false, error: "That goal no longer exists." };
-  }
   if (patch.project_id) {
     const { data } = await supabase.from("projects").select("id").eq("id", patch.project_id).maybeSingle();
     if (!data) return { ok: false, error: "That project no longer exists." };

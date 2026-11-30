@@ -1,5 +1,5 @@
 // Validasi edit to-do langsung di halaman Proyek (judul, tanggal jatuh tempo, prioritas, fase). Murni: dipakai server action `updateProjectTodo`
-// dan diuji. Masukan dari browser tidak dipercaya. Hal lain (jam blok kalender, goal, deskripsi) tetap di editor penuh halaman To-Do.
+// dan diuji. Masukan dari browser tidak dipercaya. Hal lain (jam blok kalender, deskripsi) tetap di editor penuh halaman To-Do.
 
 export const INLINE_PRIORITIES = ["low", "medium", "high"] as const;
 export type InlinePriority = (typeof INLINE_PRIORITIES)[number];
