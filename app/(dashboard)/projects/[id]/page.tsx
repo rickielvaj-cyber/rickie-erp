@@ -9,9 +9,13 @@ import type { Client, Project, ProjectPhase, Todo } from "@/lib/types";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { BatchSelection, SelectBox, SelectGroup } from "@/components/todo/BatchSelection";
 import { ProgressBar, ProjectStatusPill, phasePillClass, phasePillText } from "@/components/projects/ProjectBits";
+import { AddPhase } from "@/components/projects/AddPhase";
+import { CollapsiblePhase } from "@/components/projects/CollapsiblePhase";
+import { PhaseCollapseAll } from "@/components/projects/PhaseCollapseAll";
+import { TodoMain } from "@/components/projects/TodoMain";
+import { defaultCollapsedFor } from "@/lib/project-ui";
 import { removeTodo, toggleTodoDone } from "../../todos/actions";
 import {
-  addPhase,
   createTodoForProject,
   cyclePhaseStatus,
   deletePhase,
@@ -73,6 +77,7 @@ export default async function ProjectDetailPage({
     .map((pid) => clientName.get(pid))
     .filter((n): n is string => Boolean(n))
     .sort((a, b) => a.localeCompare(b));
+  const phaseOptions = phases.map((ph) => ({ id: ph.id, name: ph.name }));
   const todos: Todo[] = todosResult.data ?? [];
   const doneCount = todos.filter((t) => t.status === "done").length;
   const { byPhase, unphased } = groupTodosByPhase(todos, phases);
@@ -168,56 +173,53 @@ export default async function ProjectDetailPage({
           set it by hand; it updates again the next time one of its to-dos changes.
         </p>
 
+        <div className="mb-4">
+          <AddPhase projectId={project.id} defaultOpen={phases.length === 0} trailing={<PhaseCollapseAll projectId={project.id} phaseIds={phases.map((ph) => ph.id)} />} />
+        </div>
+
         <BatchSelection canSelect={todos.length > 0} today={today} goals={batchGoals} projects={batchProjects}>
         {phases.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border-strong bg-surface/50 p-8 text-center text-base text-subtle">
-            No phases yet. Add the first one below, then add to-dos under it.
+            No phases yet. Create the first one with the form above, then add to-dos inside it.
           </p>
         ) : (
           <div className="space-y-4">
             {phases.map((phase, index) => {
               const list = byPhase.get(phase.id) ?? [];
               return (
-                <div key={phase.id} className="overflow-hidden rounded-2xl border border-border bg-background shadow-card">
-                  {editingPhaseId === phase.id ? (
-                    <div className="border-b border-border bg-surface p-4">
-                      <PhaseEditForm projectId={project.id} phase={phase} error={query.error} />
-                    </div>
-                  ) : (
-                    <PhaseRow
-                      projectId={project.id}
-                      phase={phase}
-                      today={today}
-                      isFirst={index === 0}
-                      isLast={index === phases.length - 1}
-                      todoIds={list.map((t) => t.id)}
-                      todoCount={list.length}
-                      todoDone={list.filter((t) => t.status === "done").length}
-                    />
-                  )}
-                  <TodoList todos={list} today={today} projectId={project.id} />
+                <CollapsiblePhase
+                  key={phase.id}
+                  projectId={project.id}
+                  phaseId={phase.id}
+                  phaseName={phase.name}
+                  defaultCollapsed={defaultCollapsedFor(phase.status)}
+                  forceOpen={editingPhaseId === phase.id}
+                  header={
+                    editingPhaseId === phase.id ? (
+                      <div className="p-4">
+                        <PhaseEditForm projectId={project.id} phase={phase} error={query.error} />
+                      </div>
+                    ) : (
+                      <PhaseRow
+                        projectId={project.id}
+                        phase={phase}
+                        today={today}
+                        isFirst={index === 0}
+                        isLast={index === phases.length - 1}
+                        todoIds={list.map((t) => t.id)}
+                        todoCount={list.length}
+                        todoDone={list.filter((t) => t.status === "done").length}
+                      />
+                    )
+                  }
+                >
+                  <TodoList todos={list} today={today} projectId={project.id} phases={phaseOptions} />
                   <AddTodoForm projectId={project.id} phaseId={phase.id} placeholder={`+ Add a to-do to ${phase.name}`} today={today} />
-                </div>
+                </CollapsiblePhase>
               );
             })}
           </div>
         )}
-
-        <form action={addPhase.bind(null, project.id)} className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-border-strong p-3">
-          <input
-            name="name"
-            required
-            placeholder="+ Add a phase (e.g. Data migration)"
-            aria-label="New phase name"
-            className="h-10 min-w-48 flex-1 rounded-xl border border-border bg-background px-3.5 text-base placeholder:text-subtle focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none"
-          />
-          <button
-            type="submit"
-            className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
-          >
-            Add
-          </button>
-        </form>
 
         {(unphased.length > 0 || phases.length === 0) && (
           <div className="mt-8">
@@ -226,7 +228,7 @@ export default async function ProjectDetailPage({
               {phases.length === 0 ? "To-dos" : "Not in any phase"} · {unphased.length}
             </h3>
             <div className="overflow-hidden rounded-2xl border border-border">
-              <TodoList todos={unphased} today={today} projectId={project.id} />
+              <TodoList todos={unphased} today={today} projectId={project.id} phases={phaseOptions} />
               <AddTodoForm projectId={project.id} phaseId="" placeholder="+ Add a to-do (no phase)" today={today} />
             </div>
           </div>
@@ -294,7 +296,7 @@ function PhaseRow({
   const move = "rounded-full px-2 py-1 text-muted transition-colors hover:bg-surface hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent";
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface px-4 py-3.5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-2 py-3.5 pr-4">
       <SelectGroup ids={todoIds} label={phase.name} />
       <form action={cyclePhaseStatus.bind(null, projectId, phase.id, phase.status)}>
         <button
@@ -338,6 +340,7 @@ function PhaseRow({
         </form>
         <Link
           href={`/projects/${projectId}?phase=${phase.id}`}
+          scroll={false}
           className="rounded-full px-3 py-1 text-muted transition-colors hover:bg-surface hover:text-foreground"
         >
           Edit
@@ -354,12 +357,12 @@ function PhaseRow({
   );
 }
 
-function TodoList({ todos, today, projectId }: { todos: Todo[]; today: string; projectId: string }) {
+function TodoList({ todos, today, projectId, phases }: { todos: Todo[]; today: string; projectId: string; phases: { id: string; name: string }[] }) {
   if (todos.length === 0) return null;
   return (
     <ul>
       {todos.map((todo) => (
-        <TodoRow key={todo.id} todo={todo} today={today} projectId={projectId} />
+        <TodoRow key={todo.id} todo={todo} today={today} projectId={projectId} phases={phases} />
       ))}
     </ul>
   );
@@ -376,13 +379,16 @@ function AddTodoForm({ projectId, phaseId, placeholder, today }: { projectId: st
         aria-label={placeholder.replace(/^\+ /, "")}
         className="h-10 min-w-48 flex-1 rounded-xl border border-border bg-background px-3.5 text-base placeholder:text-subtle focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none"
       />
-      <input
-        name="due_date"
-        type="date"
-        defaultValue={today}
-        aria-label="To-do date"
-        className="h-10 rounded-xl border border-border bg-background px-3 text-sm focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none"
-      />
+      <label className="flex items-center gap-2 text-sm text-muted">
+        Due
+        <input
+          name="due_date"
+          type="date"
+          defaultValue={today}
+          aria-label="Due date"
+          className="h-10 rounded-xl border border-border bg-background px-3 text-sm text-foreground focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none"
+        />
+      </label>
       <button
         type="submit"
         className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
@@ -393,7 +399,7 @@ function AddTodoForm({ projectId, phaseId, placeholder, today }: { projectId: st
   );
 }
 
-function TodoRow({ todo, today, projectId }: { todo: Todo; today: string; projectId: string }) {
+function TodoRow({ todo, today, projectId, phases }: { todo: Todo; today: string; projectId: string; phases: { id: string; name: string }[] }) {
   const done = todo.status === "done";
   const overdue = isOverdue(todo.due_date, today, done);
   return (
@@ -412,22 +418,32 @@ function TodoRow({ todo, today, projectId }: { todo: Todo; today: string; projec
           {done ? "✓" : ""}
         </button>
       </form>
-      <div className="min-w-0 flex-1 basis-40">
-        <Link href={withFrom(`/todos?edit=${todo.id}`, `/projects/${projectId}`)} className={`text-lg hover:underline ${done ? "text-muted line-through" : ""}`}>
-          {todo.title}
-        </Link>
-        <p className={`text-xs ${overdue ? "font-medium text-danger" : "text-muted"}`}>
-          {todo.due_date ? `${overdue ? "Overdue · " : ""}${formatDate(todo.due_date)}` : "No date"}
-          {todo.status === "in_progress" ? " · In progress" : ""}
-        </p>
-      </div>
-      <form action={removeTodo.bind(null, todo.id)} className="flex">
-        <ConfirmButton
-          label="Delete"
-          confirmText={`Delete the to-do “${todo.title}”?`}
-          className="rounded-full px-3 py-1 text-sm text-muted transition-colors hover:bg-surface hover:text-danger"
-        />
-      </form>
+      <TodoMain
+        projectId={projectId}
+        todo={{
+          id: todo.id,
+          title: todo.title,
+          due_date: todo.due_date,
+          priority: todo.priority,
+          phase_id: todo.phase_id,
+          done,
+          calendarLinked: Boolean(todo.calendar_event_id),
+        }}
+        phases={phases}
+        dueLabel={todo.due_date ? `Due ${overdue ? "overdue · " : ""}${formatDate(todo.due_date)}` : "No due date"}
+        overdue={overdue}
+        statusNote={todo.status === "in_progress" ? " · In progress" : ""}
+        fullEditHref={withFrom(`/todos?edit=${todo.id}`, `/projects/${projectId}`)}
+        actions={
+          <form action={removeTodo.bind(null, todo.id)} className="flex">
+            <ConfirmButton
+              label="Delete"
+              confirmText={`Delete the to-do “${todo.title}”?`}
+              className="rounded-full px-3 py-1 text-sm text-muted transition-colors hover:bg-surface hover:text-danger"
+            />
+          </form>
+        }
+      />
     </li>
   );
 }
@@ -608,7 +624,8 @@ function PhaseEditForm({ projectId, phase, error }: { projectId: string; phase: 
           Save
         </button>
         <Link
-          href={`/projects/${projectId}`}
+          href={`/projects/${projectId}#phase-${phase.id}`}
+          scroll={false}
           className="rounded-full border border-border-strong px-5 py-2 text-sm font-medium transition-colors hover:bg-background"
         >
           Cancel
