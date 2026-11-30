@@ -442,6 +442,14 @@ Buka [http://localhost:3000](http://localhost:3000) — akan redirect ke `/login
   diambil dari semua proyek yang belum selesai dan goal aktif; to-do yang dipindah ke proyek lain hilang dari halaman ini.
   Maksimal 200 to-do per aksi; masukan divalidasi di server. Di HP, kolom ubah terlipat di balik tombol "Edit…". Belum ada di
   pelacak mingguan (seret-lepas) dan halaman Proyek.
+- **Halaman proyek tanpa lempar-lemparan** (`/projects/[id]`): semua dikerjakan di halaman itu. Tiap fase bisa **dilipat/dibuka**
+  (panah di kiri header; "Collapse all"/"Expand all"; pilihan diingat per proyek di perangkat ini lewat `localStorage`
+  `project-collapse-v1:<id>`, fase Done terlipat secara bawaan; `components/projects/CollapsiblePhase.tsx`, `lib/project-ui.ts`).
+  **Fase baru** dibuat lewat tombol "+ New phase" di atas daftar (kartu "New phase": nama + tanggal mulai/target opsional), jelas
+  berbeda dari kotak "Add a to-do to <fase>" di dalam tiap fase. **Edit to-do di tempat** (klik judul atau "Edit"): judul, **Due
+  date**, prioritas, fase tanpa pindah halaman (server action `updateProjectTodo`, validasi `lib/todo-inline.ts`); tanggal to-do
+  yang tertaut blok kalender dikunci karena milik blok, jam blok/goal/deskripsi lewat tautan "Time block, goal & more" ke editor
+  penuh. Kotak tanggal di form tambah to-do kini berlabel "Due". "Edit" fase tidak lagi melompat ke atas.
 - **Tambah tugas instan** (kolom hari di papan mingguan, `components/WeekBoard.tsx`; kotak "Write a new task" di Beranda,
   `components/TodayQuickAdd.tsx`; server action `addTodoForDay`): tugas langsung tampil (redup) dan kotak langsung kosong dengan fokus
   tetap, sementara penyimpanan berjalan di latar belakang (beberapa bisa bersamaan); gagal = pesan galat dan baris redup dihapus. Selama

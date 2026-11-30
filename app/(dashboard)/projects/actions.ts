@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { syncSearchAfterWrite } from "@/lib/search/sync";
 import { isISODate, todayISO } from "@/lib/date";
 import { isPhaseStatus, isProjectStatus, STANDARD_PHASES } from "@/lib/projects";
+import { getAuthUser } from "@/lib/supabase/auth";
+import { parseInlineTodo } from "@/lib/todo-inline";
 import type { PhaseStatus } from "@/lib/types";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -137,6 +139,12 @@ export async function addPhase(projectId: string, formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
   if (!UUID_RE.test(projectId)) return;
   if (!name) redirect(`/projects/${projectId}?error=` + encodeURIComponent("Phase name is required."));
+  // Tanggal mulai dan target bersifat opsional saat membuat fase (bisa diisi atau diubah lewat Edit fase).
+  const startDate = dateOrNull(String(formData.get("start_date") ?? "").trim());
+  const targetDate = dateOrNull(String(formData.get("target_date") ?? "").trim());
+  if (startDate && targetDate && targetDate < startDate) {
+    redirect(`/projects/${projectId}?error=` + encodeURIComponent("The target date is before the start date."));
+  }
 
   const supabase = await createClient();
   const { data: last } = await supabase
@@ -149,7 +157,7 @@ export async function addPhase(projectId: string, formData: FormData) {
 
   const { error } = await supabase
     .from("project_phases")
-    .insert({ project_id: projectId, name, position: (last?.position ?? -1) + 1 });
+    .insert({ project_id: projectId, name, position: (last?.position ?? -1) + 1, start_date: startDate, target_date: targetDate });
   if (error) redirect(`/projects/${projectId}?error=` + encodeURIComponent(error.message));
 
   revalidateProjectViews(projectId);
@@ -183,7 +191,7 @@ export async function updatePhase(projectId: string, phaseId: string, formData: 
   if (error) redirect(`${back}&error=` + encodeURIComponent(error.message));
 
   revalidateProjectViews(projectId);
-  redirect(`/projects/${projectId}`);
+  redirect(`/projects/${projectId}#phase-${phaseId}`); // kembali ke fase yang baru diedit, bukan ke atas halaman
 }
 
 const NEXT_PHASE_STATUS: Record<PhaseStatus, PhaseStatus> = {
@@ -276,4 +284,33 @@ export async function createTodoForProject(projectId: string, formData: FormData
     phase_id: phaseId,
   });
   revalidateProjectViews(projectId);
+}
+
+export type InlineTodoResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Edit to-do langsung di halaman Proyek (judul, tanggal jatuh tempo, prioritas, fase), tanpa pindah ke halaman To-Do. Masukan divalidasi di
+ * server (lib/todo-inline.ts). To-do yang tertaut ke blok Google Calendar tidak boleh berganti tanggal dari sini (tanggalnya milik acaranya):
+ * tanggalnya diabaikan dan diubah lewat editor penuh. Hanya to-do milik proyek ini yang bisa diubah.
+ */
+export async function updateProjectTodo(projectId: string, todoId: string, raw: unknown): Promise<InlineTodoResult> {
+  const user = await getAuthUser();
+  if (!user) return { ok: false, error: "Your session has expired. Log in again." };
+  if (!UUID_RE.test(projectId) || !UUID_RE.test(todoId)) return { ok: false, error: "Unknown to-do." };
+
+  const supabase = await createClient();
+  const [{ data: todo, error: todoError }, { data: phases, error: phasesError }] = await Promise.all([
+    supabase.from("todos").select("id, calendar_event_id").eq("id", todoId).eq("project_id", projectId).maybeSingle(),
+    supabase.from("project_phases").select("id").eq("project_id", projectId),
+  ]);
+  if (todoError || phasesError) return { ok: false, error: (todoError ?? phasesError)!.message };
+  if (!todo) return { ok: false, error: "That to-do no longer exists." };
+
+  const parsed = parseInlineTodo(raw, { phaseIds: new Set((phases ?? []).map((p) => p.id)), calendarLinked: Boolean(todo.calendar_event_id) });
+  if (!parsed.ok) return parsed;
+
+  const { error } = await supabase.from("todos").update(parsed.value).eq("id", todoId).eq("project_id", projectId);
+  if (error) return { ok: false, error: error.message };
+  revalidateProjectViews(projectId);
+  return { ok: true };
 }
