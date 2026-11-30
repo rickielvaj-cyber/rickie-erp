@@ -9,6 +9,7 @@ import type { Client, Project, ProjectPhase, Todo } from "@/lib/types";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { BatchSelection, SelectBox, SelectGroup } from "@/components/todo/BatchSelection";
 import { ProgressBar, ProjectStatusPill, phasePillClass, phasePillText } from "@/components/projects/ProjectBits";
+import { ClientPicker } from "@/components/ClientPicker";
 import { AddPhase } from "@/components/projects/AddPhase";
 import { CollapsiblePhase } from "@/components/projects/CollapsiblePhase";
 import { PhaseCollapseAll } from "@/components/projects/PhaseCollapseAll";
@@ -503,21 +504,13 @@ function ProjectEditForm({
           <label htmlFor="client_id" className="block text-sm font-medium">
             Client
           </label>
-          <select id="client_id" name="client_id" required defaultValue={project.client_id} className={field}>
-            {(["client", "partner"] as const).map((kind) => {
-              const group = selectable.filter((c) => kindOf(c) === kind);
-              if (group.length === 0) return null;
-              return (
-                <optgroup key={kind} label={kind === "client" ? "Clients" : "Partners"}>
-                  {group.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.canonical_name}
-                    </option>
-                  ))}
-                </optgroup>
-              );
-            })}
-          </select>
+          <ClientPicker
+            id="client_id"
+            name="client_id"
+            options={selectable.map((c) => ({ id: c.id, name: c.canonical_name, kind: kindOf(c), aliases: c.aliases }))}
+            defaultId={project.client_id}
+            inputClass={field}
+          />
         </div>
       </div>
 

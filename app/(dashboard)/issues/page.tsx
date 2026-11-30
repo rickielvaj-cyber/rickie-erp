@@ -9,6 +9,8 @@ import { ISSUE_CATEGORIES, ISSUE_MODULE_SUGGESTIONS, countBy } from "@/lib/issue
 import { kindOf } from "@/lib/clients";
 import { sheetSegmentDG, sheetSegmentKL } from "@/lib/sheet";
 import type { Client, IssueLog, ProjectStatus } from "@/lib/types";
+import { ClientPicker } from "@/components/ClientPicker";
+import { ComboSelect } from "@/components/ui/ComboSelect";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { CopyForSheet } from "@/components/CopyForSheet";
 import { buildKbDraft, canBecomeKbEntry, kbModuleChoices, suggestKbModule } from "@/lib/issue-kb";
@@ -183,15 +185,17 @@ export default async function IssuesPage({ searchParams }: { searchParams: Promi
           <label htmlFor="f-client" className="block text-xs font-medium text-muted">
             Client
           </label>
-          <select id="f-client" name="client" defaultValue={clientFilter} className={filterField}>
-            <option value="all">All</option>
-            {filterClients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.canonical_name}
-              </option>
-            ))}
-            {hasUnlinked && <option value="unlinked">(not in client list)</option>}
-          </select>
+          <ClientPicker
+            id="f-client"
+            name="client"
+            required={false}
+            emptyLabel="All"
+            emptyValue="all"
+            options={filterClients.map((c) => ({ id: c.id, name: c.canonical_name, kind: kindOf(c), aliases: c.aliases }))}
+            extra={hasUnlinked ? [{ id: "unlinked", label: "(not in client list)" }] : undefined}
+            defaultId={clientFilter}
+            inputClass={filterField}
+          />
         </div>
         <div>
           <label htmlFor="f-module" className="block text-xs font-medium text-muted">
@@ -530,23 +534,20 @@ function IssueForm({
           <label htmlFor="client_id" className="block text-sm font-medium">
             Client / partner
           </label>
-          <select id="client_id" name="client_id" defaultValue={issue?.client_id ?? ""} className={field}>
-            <option value="">{legacyName ? `Keep “${legacyName}” (not in list)` : "Select client or partner"}</option>
-            {(["client", "partner"] as const).map((kind) => {
-              const group = selectable.filter((c) => kindOf(c) === kind);
-              if (group.length === 0) return null;
-              return (
-                <optgroup key={kind} label={kind === "client" ? "Clients" : "Partners"}>
-                  {group.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.canonical_name}
-                      {c.verified_in_sheet ? "" : " (not verified)"}
-                    </option>
-                  ))}
-                </optgroup>
-              );
-            })}
-          </select>
+          <ClientPicker
+            id="client_id"
+            name="client_id"
+            required={false}
+            emptyLabel={legacyName ? `Keep “${legacyName}” (not in list)` : "Select client or partner"}
+            options={selectable.map((c) => ({
+              id: c.id,
+              name: c.verified_in_sheet ? c.canonical_name : `${c.canonical_name} (not verified)`,
+              kind: kindOf(c),
+              aliases: [c.canonical_name, ...c.aliases],
+            }))}
+            defaultId={issue?.client_id ?? null}
+            inputClass={field}
+          />
           {legacyName && <input type="hidden" name="legacy_client_name" value={legacyName} />}
           <p className="mt-1 text-xs text-muted">
             Not listed?{" "}
@@ -644,17 +645,17 @@ function IssueForm({
           <label htmlFor="project_id" className="block text-sm font-medium">
             Project (optional)
           </label>
-          <select id="project_id" name="project_id" defaultValue={issue?.project_id ?? ""} className={field}>
-            <option value="">No project</option>
-            {projects
+          <ComboSelect
+            id="project_id"
+            name="project_id"
+            emptyLabel="No project"
+            placeholder="Type to search projects"
+            options={projects
               .filter((p) => p.status !== "done" || p.id === issue?.project_id)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                  {p.status === "done" ? " (done)" : ""}
-                </option>
-              ))}
-          </select>
+              .map((p) => ({ id: p.id, label: `${p.label}${p.status === "done" ? " (done)" : ""}` }))}
+            defaultId={issue?.project_id ?? null}
+            inputClass={field}
+          />
         </div>
       </fieldset>
 

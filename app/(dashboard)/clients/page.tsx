@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { kindOf } from "@/lib/clients";
+import { filterOptions } from "@/lib/combo-pick";
 import type { Client } from "@/lib/types";
 import { returnLabel, safeReturnPath } from "@/lib/return-to";
 import { addClient, setClientActive, setClientVerified, updateClient } from "./actions";
 
-type SearchParams = { edit?: string; error?: string; show?: string; from?: string };
+type SearchParams = { edit?: string; error?: string; show?: string; from?: string; q?: string };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const field =
@@ -25,7 +26,10 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   ]);
 
   const all: Client[] = clientsResult.data ?? [];
-  const clients = showInactive ? all : all.filter((c) => c.active);
+  const q = (params.q ?? "").slice(0, 100).trim();
+  const visible = showInactive ? all : all.filter((c) => c.active);
+  const hits = new Set(filterOptions(visible.map((c) => ({ id: c.id, label: c.canonical_name, keywords: c.aliases })), q).map((o) => o.id));
+  const clients = q ? visible.filter((c) => hits.has(c.id)) : visible;
   const fetchError = clientsResult.error ?? issuesResult.error;
 
   const issueCount = new Map<string, number>();
@@ -79,9 +83,29 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         </p>
       )}
 
-      <div className="mt-6 flex items-center justify-end text-sm">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm">
+        <form action="/clients" method="get" role="search" className="flex items-center gap-2">
+          {showInactive && <input type="hidden" name="show" value="all" />}
+          {from && <input type="hidden" name="from" value={from} />}
+          <input
+            type="search"
+            name="q"
+            defaultValue={q}
+            placeholder="Search clients and partners"
+            aria-label="Search clients and partners"
+            className="h-10 w-64 max-w-full rounded-xl border border-border bg-background px-3.5 text-base placeholder:text-subtle focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none"
+          />
+          <button type="submit" className="rounded-full border border-border-strong px-4 py-2 text-sm font-medium transition-colors hover:bg-surface">
+            Search
+          </button>
+          {q && (
+            <Link href={showInactive ? "/clients?show=all" : "/clients"} className="text-muted underline underline-offset-4 hover:text-foreground">
+              Clear
+            </Link>
+          )}
+        </form>
         <Link
-          href={showInactive ? "/clients" : "/clients?show=all"}
+          href={`/clients${[showInactive ? "" : "show=all", q ? `q=${encodeURIComponent(q)}` : ""].filter(Boolean).length ? "?" + [showInactive ? "" : "show=all", q ? `q=${encodeURIComponent(q)}` : ""].filter(Boolean).join("&") : ""}`}
           className="text-muted underline underline-offset-4 hover:text-foreground"
         >
           {showInactive ? "Hide inactive" : "Show inactive"}
@@ -107,7 +131,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
               ))}
               {rows.length === 0 && (
                 <li className="px-5 py-6 text-center text-base text-muted">
-                  {kind === "client" ? "No clients yet." : "No partners yet."}
+                  {q ? "No match." : kind === "client" ? "No clients yet." : "No partners yet."}
                 </li>
               )}
             </ul>
