@@ -450,6 +450,13 @@ Buka [http://localhost:3000](http://localhost:3000) — akan redirect ke `/login
   date**, prioritas, fase tanpa pindah halaman (server action `updateProjectTodo`, validasi `lib/todo-inline.ts`); tanggal to-do
   yang tertaut blok kalender dikunci karena milik blok, jam blok/goal/deskripsi lewat tautan "Time block, goal & more" ke editor
   penuh. Kotak tanggal di form tambah to-do kini berlabel "Due". "Edit" fase tidak lagi melompat ke atas.
+- **Pengingat tenggat** (`components/DeadlineReminders.tsx`, `lib/deadlines.ts`, `GET /api/deadlines`): di kiri atas layar (semua halaman
+  setelah login) muncul kartu untuk proyek dan fase yang tenggatnya (`target_date`) **hari ini**, **dalam 3 hari**, atau **baru lewat**
+  (maks 14 hari; lebih lama dari itu tidak lagi mengganggu). Proyek selesai atau ditahan dan fase yang sudah Done tidak diingatkan. Kartu
+  paling mendesak di atas, 3 kartu pertama tampil dan sisanya di "Show N more"; klik kartu membuka proyek (atau fasenya). Tombol × dan
+  "Dismiss all for today" menutup untuk hari itu saja (`localStorage` `deadline-dismissed-v1`), besok yang belum beres muncul lagi.
+  Data diambil saat halaman dibuka, tiap 30 menit, dan saat tab kembali terlihat (maks sekali per menit). Hanya di dalam situs: belum
+  ada notifikasi saat situs tertutup.
 - **Daftar proyek di sisi kiri** (`components/projects/ProjectSwitcher.tsx`, `lib/project-switcher.ts`): halaman proyek di layar lebar punya
   daftar semua proyek per klien (titik status, progres fase, kotak cari, "+ New", centang "Show done"; proyek selesai tersembunyi
   kecuali yang sedang dibuka) supaya pindah proyek tanpa kembali ke daftar. Di HP berubah menjadi bar "Switch project" yang bisa dibuka.

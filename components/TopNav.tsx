@@ -11,6 +11,7 @@ import { ErrorReporter } from "@/components/ErrorReporter";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { MotionSwitch } from "@/components/MotionSwitch";
 import { FocusFab } from "@/components/focus/FocusFab";
+import { DeadlineReminders } from "@/components/DeadlineReminders";
 
 // Urutan menu: yang paling sering dipakai di kiri (Home, To-Do List yang disorot, Notes), lalu garis tipis, lalu halaman lain.
 // Clients dan halaman jarang dipakai (Focus, Settings, ekspor) ada di menu avatar di kanan.
@@ -212,6 +213,7 @@ export function TopNav({ email }: { email: string | null }) {
     </header>
     {/* Di luar <header>: elemen `fixed` di dalam elemen ber-backdrop-blur menempel pada header, bukan pada layar. */}
     {email && <FocusFab />}
+    {email && <DeadlineReminders />}
     </>
   );
 }
