@@ -450,6 +450,14 @@ Buka [http://localhost:3000](http://localhost:3000) — akan redirect ke `/login
   date**, prioritas, fase tanpa pindah halaman (server action `updateProjectTodo`, validasi `lib/todo-inline.ts`); tanggal to-do
   yang tertaut blok kalender dikunci karena milik blok, jam blok/goal/deskripsi lewat tautan "Time block, goal & more" ke editor
   penuh. Kotak tanggal di form tambah to-do kini berlabel "Due". "Edit" fase tidak lagi melompat ke atas.
+- **Daftar proyek di sisi kiri** (`components/projects/ProjectSwitcher.tsx`, `lib/project-switcher.ts`): halaman proyek di layar lebar punya
+  daftar semua proyek per klien (titik status, progres fase, kotak cari, "+ New", centang "Show done"; proyek selesai tersembunyi
+  kecuali yang sedang dibuka) supaya pindah proyek tanpa kembali ke daftar. Di HP berubah menjadi bar "Switch project" yang bisa dibuka.
+- **Pemilih yang bisa diketik** (`components/ui/ComboSelect.tsx`, `lib/combo-pick.ts`; `ClientPicker` membungkusnya untuk klien/partner): ketik
+  sebagian kata (urutan bebas, nama atau alias), daftar menyempit, pilih dengan klik atau panah + Enter. Dipakai di form Proyek (baru dan
+  edit), form Issue (klien dan proyek), filter klien di Issue Log, dan pilihan Proyek di form To-Do (fase mengikuti proyek). Pilihan
+  kosong ("No project", "All") tetap ada; ketikan yang tidak cocok ditolak oleh validasi peramban. Halaman Clients punya kotak
+  **Search** (`?q=`, nama atau alias).
 - **Tambah tugas instan** (kolom hari di papan mingguan, `components/WeekBoard.tsx`; kotak "Write a new task" di Beranda,
   `components/TodayQuickAdd.tsx`; server action `addTodoForDay`): tugas langsung tampil (redup) dan kotak langsung kosong dengan fokus
   tetap, sementara penyimpanan berjalan di latar belakang (beberapa bisa bersamaan); gagal = pesan galat dan baris redup dihapus. Selama

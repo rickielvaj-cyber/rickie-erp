@@ -9,6 +9,8 @@ import type { Client, Project, ProjectPhase, Todo } from "@/lib/types";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { BatchSelection, SelectBox, SelectGroup } from "@/components/todo/BatchSelection";
 import { ProgressBar, ProjectStatusPill, phasePillClass, phasePillText } from "@/components/projects/ProjectBits";
+import { ClientPicker } from "@/components/ClientPicker";
+import { ProjectSwitcher } from "@/components/projects/ProjectSwitcher";
 import { AddPhase } from "@/components/projects/AddPhase";
 import { CollapsiblePhase } from "@/components/projects/CollapsiblePhase";
 import { PhaseCollapseAll } from "@/components/projects/PhaseCollapseAll";
@@ -94,12 +96,38 @@ export default async function ProjectDetailPage({
       label: `${clientName.get(p.client_id) ?? "Client"} — ${p.name}`,
       phases: sortPhases((allPhasesResult.data ?? []).filter((ph) => ph.project_id === p.id)).map((ph) => ({ id: ph.id, name: ph.name })),
     }));
+  const switcherProjects = (allProjectsResult.data ?? []).map((p) => {
+    const own = (allPhasesResult.data ?? []).filter((ph) => ph.project_id === p.id);
+    return {
+      id: p.id,
+      name: p.name,
+      clientName: clientName.get(p.client_id) ?? "Unknown client",
+      status: p.status,
+      phasesDone: own.filter((ph) => ph.status === "done").length,
+      phasesTotal: own.length,
+    };
+  });
   const fetchError =
     projectResult.error ?? phasesResult.error ?? partnersResult.error ?? clientsResult.error ?? todosResult.error ?? issuesResult.error;
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <Link href="/projects" className="text-sm text-muted hover:text-foreground">
+    <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10">
+      <aside className="hidden lg:block">
+        <div className="sticky top-20 flex max-h-[calc(100vh-6rem)] flex-col">
+          <ProjectSwitcher projects={switcherProjects} currentId={project.id} />
+        </div>
+      </aside>
+      <details key={project.id} className="group mb-6 rounded-2xl border border-border bg-surface lg:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium">
+          <span className="min-w-0 truncate">Switch project · {project.name}</span>
+          <span aria-hidden="true" className="text-muted transition-transform group-open:rotate-90">▸</span>
+        </summary>
+        <div className="max-h-96 overflow-y-auto border-t border-border p-3">
+          <ProjectSwitcher projects={switcherProjects} currentId={project.id} />
+        </div>
+      </details>
+      <div className="min-w-0 max-w-3xl">
+      <Link href="/projects" className="text-sm text-muted hover:text-foreground lg:hidden">
         ‹ All projects
       </Link>
 
@@ -268,6 +296,7 @@ export default async function ProjectDetailPage({
           </ul>
         )}
       </section>
+      </div>
     </div>
   );
 }
@@ -503,21 +532,13 @@ function ProjectEditForm({
           <label htmlFor="client_id" className="block text-sm font-medium">
             Client
           </label>
-          <select id="client_id" name="client_id" required defaultValue={project.client_id} className={field}>
-            {(["client", "partner"] as const).map((kind) => {
-              const group = selectable.filter((c) => kindOf(c) === kind);
-              if (group.length === 0) return null;
-              return (
-                <optgroup key={kind} label={kind === "client" ? "Clients" : "Partners"}>
-                  {group.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.canonical_name}
-                    </option>
-                  ))}
-                </optgroup>
-              );
-            })}
-          </select>
+          <ClientPicker
+            id="client_id"
+            name="client_id"
+            options={selectable.map((c) => ({ id: c.id, name: c.canonical_name, kind: kindOf(c), aliases: c.aliases }))}
+            defaultId={project.client_id}
+            inputClass={field}
+          />
         </div>
       </div>
 

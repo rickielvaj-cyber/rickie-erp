@@ -1,6 +1,7 @@
 "use client";
 
 import { EMPTY_MUTED } from "@/lib/ui";
+import { ComboSelect } from "@/components/ui/ComboSelect";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -36,27 +37,22 @@ export function ProjectPhasePicker({
         <label htmlFor="project_id" className="block text-sm font-medium">
           Project
         </label>
-        <select
+        <ComboSelect
           id="project_id"
           name="project_id"
-          value={project}
-          onChange={(e) => {
-            setProject(e.target.value);
-            setPhase("");
-          }}
-          className={`${field} ${EMPTY_MUTED}`}
-        >
-          <option value="">No project</option>
-          {projects
+          emptyLabel="No project"
+          placeholder="Type to search projects"
+          options={projects
             // Proyek yang belum selesai saja untuk dipilih, kecuali proyek yang sudah terpasang di tugas ini.
             .filter((p) => !p.done || p.id === projectId)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-                {p.done ? " (done)" : ""}
-              </option>
-            ))}
-        </select>
+            .map((p) => ({ id: p.id, label: `${p.label}${p.done ? " (done)" : ""}` }))}
+          defaultId={projectId}
+          inputClass={`${field} ${EMPTY_MUTED}`}
+          onSelect={(id) => {
+            setProject(id);
+            setPhase("");
+          }}
+        />
         {projects.length === 0 && (
           <p className="mt-1 text-xs text-muted">
             No projects yet.{" "}
