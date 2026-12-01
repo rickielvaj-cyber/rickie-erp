@@ -3,9 +3,8 @@ import { formatDate } from "@/lib/date";
 // Template ringkasan mingguan untuk YonWork. Murni berbasis template, tanpa AI.
 // Fungsi di sini murni (tanpa akses database) supaya mudah diuji.
 
-// Proyek (jika ada) lebih diutamakan daripada Goal untuk pengelompokan: laporan mingguan ke
-// atasan lebih berguna per proyek klien. To-do tanpa proyek tetap dikelompokkan per Goal.
-type Grouping = { goalTitle: string | null; projectTitle?: string | null; phaseTitle?: string | null };
+// Pengelompokan per proyek: laporan mingguan ke atasan lebih berguna per proyek klien. To-do tanpa proyek masuk "Other".
+type Grouping = { projectTitle?: string | null; phaseTitle?: string | null };
 
 export type DoneTask = { title: string } & Grouping;
 export type HandledIssue = { client: string | null; module: string | null; title: string; category?: string | null };
@@ -30,15 +29,13 @@ function range(start: string, end: string) {
 }
 
 const PROJECT_PREFIX = "Project: ";
-const GOAL_PREFIX = "Goal: ";
 
-/** Kelompokkan per Proyek (abjad), lalu per Goal (abjad); yang tanpa keduanya di paling bawah ("Other"). */
+/** Kelompokkan per Proyek (abjad); yang tanpa proyek di paling bawah ("Other"). */
 function groupTasks<T extends Grouping>(rows: T[]) {
   const groups = new Map<string, T[]>();
   for (const row of rows) {
     const project = row.projectTitle?.trim();
-    const goal = row.goalTitle?.trim();
-    const key = project ? PROJECT_PREFIX + project : goal ? GOAL_PREFIX + goal : OTHER;
+    const key = project ? PROJECT_PREFIX + project : OTHER;
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
   const rank = (k: string) => (k === OTHER ? 2 : k.startsWith(PROJECT_PREFIX) ? 0 : 1);
@@ -60,7 +57,7 @@ export function formatDuration(minutes: number): string {
 
 const sumMinutes = (rows: { minutes: number }[]) => rows.reduce((total, r) => total + r.minutes, 0);
 
-/** Jam terblokir per Proyek/Goal/Other (yang terbanyak dulu), total di judul. */
+/** Jam terblokir per Proyek/Other (yang terbanyak dulu), total di judul. */
 function timeBlockLines(blocks: TimeBlock[], others: OtherEvent[]) {
   const out: string[] = [`Time blocked (${formatDuration(sumMinutes(blocks) + sumMinutes(others))})`];
   const rank = (k: string) => (k === OTHER ? 2 : k.startsWith(PROJECT_PREFIX) ? 0 : 1);
@@ -213,8 +210,8 @@ function tally<T>(rows: T[], pick: (row: T) => string | null | undefined, emptyL
 }
 
 /**
- * Rekap satu bulan dari data (bukan dari teks mingguan yang disimpan): jumlah tugas selesai per Proyek/Goal/Other, issue per
- * klien, modul dan kategori, jam terblokir per Proyek/Goal/Other, dan status proyek. Hanya angka, supaya muat satu layar
+ * Rekap satu bulan dari data (bukan dari teks mingguan yang disimpan): jumlah tugas selesai per Proyek/Other, issue per
+ * klien, modul dan kategori, jam terblokir per Proyek/Other, dan status proyek. Hanya angka, supaya muat satu layar
  * untuk laporan bulanan; rincian ada di summary mingguan.
  */
 export function buildMonthlyText({

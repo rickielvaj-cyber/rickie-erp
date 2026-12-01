@@ -44,18 +44,16 @@ async function fetchAll<T>(load: (from: number, to: number) => PromiseLike<{ dat
 
 /**
  * Baca semua konten yang bisa dicari. Hanya MEMBACA tabel sumber (kb_entries, projects,
- * issue_log, goals) dan menyusun teks yang akan di-embed.
+ * issue_log) dan menyusun teks yang akan di-embed.
  */
 export async function collectDocs(db: Db): Promise<SearchDoc[]> {
-  const [kb, projects, phases, partners, clients, issues, goals, goalItems, notes] = await Promise.all([
+  const [kb, projects, phases, partners, clients, issues, notes] = await Promise.all([
     fetchAll((a, b) => db.from("kb_entries").select("id, user_id, module, title, content").order("id").range(a, b)),
     fetchAll((a, b) => db.from("projects").select("*").order("id").range(a, b)),
     fetchAll((a, b) => db.from("project_phases").select("*").order("id").range(a, b)),
     fetchAll((a, b) => db.from("project_partners").select("*").order("project_id").range(a, b)),
     fetchAll((a, b) => db.from("clients").select("*").order("id").range(a, b)),
     fetchAll((a, b) => db.from("issue_log").select("*").order("id").range(a, b)),
-    fetchAll((a, b) => db.from("goals").select("*").order("id").range(a, b)),
-    fetchAll((a, b) => db.from("goal_items").select("goal_id, title, group_name, note").order("id").range(a, b)),
     fetchAll((a, b) => db.from("notes").select("id, user_id, title, body, client_id").order("id").range(a, b)),
   ]);
 
@@ -115,14 +113,6 @@ export async function collectDocs(db: Db): Promise<SearchDoc[]> {
       .join(" ");
     // Halaman Issue Log belum punya URL per issue; arahkan ke daftar dengan baris dibuka untuk diedit.
     push(i.user_id, "issue", i.id, i.title, body, `/issues?edit=${i.id}`);
-  }
-
-  for (const g of goals) {
-    const items = goalItems.filter((it) => it.goal_id === g.id).map((it) => it.title);
-    const body = [g.description ?? "", `Type: ${g.type}.`, items.length ? `Items: ${items.join("; ")}.` : ""]
-      .filter(Boolean)
-      .join(" ");
-    push(g.user_id, "goal", g.id, g.title, body, `/goals/${g.id}`);
   }
 
   // Catatan: tanpa vektor (bukan EMBEDDED_TYPES); disimpan juga langsung saat catatan disimpan (lib/search/note-index.ts).

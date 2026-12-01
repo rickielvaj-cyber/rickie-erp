@@ -46,7 +46,7 @@ export default async function ProjectDetailPage({
   const today = todayISO();
 
   const supabase = await createClient();
-  const [projectResult, phasesResult, partnersResult, clientsResult, todosResult, issuesResult, goalsResult, allProjectsResult, allPhasesResult] = await Promise.all([
+  const [projectResult, phasesResult, partnersResult, clientsResult, todosResult, issuesResult, allProjectsResult, allPhasesResult] = await Promise.all([
     supabase.from("projects").select("*").eq("id", id).maybeSingle(),
     supabase.from("project_phases").select("*").eq("project_id", id),
     supabase.from("project_partners").select("*").eq("project_id", id),
@@ -62,8 +62,7 @@ export default async function ProjectDetailPage({
       .select("id, title, module, date_resolved, client_name")
       .eq("project_id", id)
       .order("date_resolved", { ascending: false, nullsFirst: false }),
-    // Untuk edit massal: goal aktif serta proyek lain (+ fasenya) sebagai tujuan pindah.
-    supabase.from("goals").select("id, title").eq("status", "active").order("created_at", { ascending: true }),
+    // Untuk edit massal: proyek lain (+ fasenya) sebagai tujuan pindah.
     supabase.from("projects").select("id, name, client_id, status").order("created_at", { ascending: false }),
     supabase.from("project_phases").select("id, project_id, name, position, created_at, status"),
   ]);
@@ -88,7 +87,6 @@ export default async function ProjectDetailPage({
   const editing = query.edit === "1";
   const editingPhaseId = UUID_RE.test(query.phase ?? "") ? query.phase : null;
   const overdue = isOverdue(project.target_date, today, project.status === "done");
-  const batchGoals = (goalsResult.data ?? []).map((g) => ({ id: g.id, title: g.title }));
   const batchProjects = (allProjectsResult.data ?? [])
     .filter((p) => p.status !== "done" || p.id === id)
     .map((p) => ({
@@ -205,7 +203,7 @@ export default async function ProjectDetailPage({
           <AddPhase projectId={project.id} defaultOpen={phases.length === 0} trailing={<PhaseCollapseAll projectId={project.id} phaseIds={phases.map((ph) => ph.id)} />} />
         </div>
 
-        <BatchSelection canSelect={todos.length > 0} today={today} goals={batchGoals} projects={batchProjects}>
+        <BatchSelection canSelect={todos.length > 0} today={today} projects={batchProjects}>
         {phases.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border-strong bg-surface/50 p-8 text-center text-base text-subtle">
             No phases yet. Create the first one with the form above, then add to-dos inside it.

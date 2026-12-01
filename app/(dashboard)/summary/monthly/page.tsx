@@ -17,10 +17,10 @@ export default async function MonthlyRecapPage({ searchParams }: { searchParams:
   const nextFirst = `${shiftMonth(month, 1)}-01`;
 
   const supabase = await createClient();
-  const [doneResult, issuesResult, blocksResult, goalsResult, projectsResult, phasesResult, clientsResult] = await Promise.all([
+  const [doneResult, issuesResult, blocksResult, projectsResult, phasesResult, clientsResult] = await Promise.all([
     supabase
       .from("todos")
-      .select("title, goal_id, project_id")
+      .select("title, project_id")
       .eq("status", "done")
       .gte("completed_at", `${first}T00:00:00${WIB}`)
       .lt("completed_at", `${nextFirst}T00:00:00${WIB}`),
@@ -28,23 +28,19 @@ export default async function MonthlyRecapPage({ searchParams }: { searchParams:
     // Blok waktu dari jam yang tersimpan di to-do (tanpa memanggil Google); Weekly Summary yang menyinkronkan.
     supabase
       .from("todos")
-      .select("goal_id, project_id, scheduled_start, scheduled_end")
+      .select("project_id, scheduled_start, scheduled_end")
       .not("calendar_event_id", "is", null)
       .gte("scheduled_start", `${first}T00:00:00${WIB}`)
       .lt("scheduled_start", `${nextFirst}T00:00:00${WIB}`),
-    supabase.from("goals").select("id, title"),
     supabase.from("projects").select("id, name, client_id, status, target_date"),
     supabase.from("project_phases").select("*"),
     supabase.from("clients").select("id, canonical_name"),
   ]);
-
-  const goalTitles = new Map((goalsResult.data ?? []).map((g) => [g.id, g.title]));
   const clientNames = new Map((clientsResult.data ?? []).map((c) => [c.id, c.canonical_name]));
   const allProjects = projectsResult.data ?? [];
   const projectNames = new Map(
     allProjects.map((p) => [p.id, clientNames.get(p.client_id) ? `${clientNames.get(p.client_id)} — ${p.name}` : p.name]),
   );
-  const goalOf = (id: string | null) => (id ? (goalTitles.get(id) ?? null) : null);
   const projectOf = (id: string | null) => (id ? (projectNames.get(id) ?? null) : null);
   const phaseRows = phasesResult.data ?? [];
 
@@ -66,20 +62,19 @@ export default async function MonthlyRecapPage({ searchParams }: { searchParams:
   const blocks = (blocksResult.data ?? [])
     .map((t) => ({
       minutes: t.scheduled_start && t.scheduled_end ? Math.round((Date.parse(t.scheduled_end) - Date.parse(t.scheduled_start)) / 60_000) : 0,
-      goalTitle: goalOf(t.goal_id),
       projectTitle: projectOf(t.project_id),
     }))
     .filter((b) => b.minutes > 0);
 
   const text = buildMonthlyText({
     month,
-    done: (doneResult.data ?? []).map((t) => ({ title: t.title, goalTitle: goalOf(t.goal_id), projectTitle: projectOf(t.project_id) })),
+    done: (doneResult.data ?? []).map((t) => ({ title: t.title, projectTitle: projectOf(t.project_id) })),
     issues: (issuesResult.data ?? []).map((i) => ({ client: i.client_name, module: i.module, title: i.title, category: i.category })),
     timeBlocks: blocks,
     projects: projectStatus,
   });
 
-  const fetchError = doneResult.error ?? issuesResult.error ?? blocksResult.error ?? goalsResult.error ?? projectsResult.error ?? phasesResult.error ?? clientsResult.error;
+  const fetchError = doneResult.error ?? issuesResult.error ?? blocksResult.error ?? projectsResult.error ?? phasesResult.error ?? clientsResult.error;
   const pill = "rounded-full border border-border-strong px-4 py-1.5 text-sm hover:bg-surface";
 
   return (

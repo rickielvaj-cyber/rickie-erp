@@ -1,4 +1,4 @@
-export const SOURCE_TYPES = ["client", "project", "issue", "goal", "kb_entry", "note"] as const;
+export const SOURCE_TYPES = ["client", "project", "issue", "kb_entry", "note"] as const;
 export type SearchSourceType = (typeof SOURCE_TYPES)[number];
 
 export const SOURCE_LABEL: Record<SearchSourceType, string> = {
@@ -6,7 +6,6 @@ export const SOURCE_LABEL: Record<SearchSourceType, string> = {
   client: "Clients & Partners",
   project: "Projects",
   issue: "Issues",
-  goal: "Goals",
   note: "Notes",
 };
 
@@ -16,7 +15,7 @@ export const SOURCE_LABEL: Record<SearchSourceType, string> = {
  * Issue dan klien/partner tetap masuk indeks tanpa vektor, jadi dicari lewat kata persis. Untuk mengikutkannya, tambahkan
  * "issue" di sini lalu jalankan Reindex dengan "Re-embed everything".
  */
-export const EMBEDDED_TYPES: readonly SearchSourceType[] = ["kb_entry", "project", "goal"];
+export const EMBEDDED_TYPES: readonly SearchSourceType[] = ["kb_entry", "project"];
 
 /** Satu konten yang akan diindeks (belum ber-embedding). */
 export type SearchDoc = {

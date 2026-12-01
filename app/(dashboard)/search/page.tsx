@@ -16,13 +16,13 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     return `/search?${p}`;
   };
   // Urutan chip: yang paling sering dicari dulu.
-  const chipTypes: SearchSourceType[] = ["kb_entry", "issue", "note", "project", "goal", "client"];
+  const chipTypes: SearchSourceType[] = ["kb_entry", "issue", "note", "project", "client"];
 
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="text-4xl font-semibold tracking-tight">Search</h1>
       <p className="mt-1 text-base text-muted">
-        Finds clients and partners, projects, issues, goals, and Knowledge Base entries — by meaning, not only exact words.
+        Finds clients and partners, projects, issues, and Knowledge Base entries — by meaning, not only exact words.
       </p>
 
       {/* GET biasa: bekerja juga di layar sempit, tempat kolom di menu atas disembunyikan. */}

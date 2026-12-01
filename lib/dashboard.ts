@@ -16,7 +16,7 @@ export function weekOf(today: string): { start: string; end: string; nextStart: 
 
 export type DashTodo = Pick<
   Todo,
-  "id" | "title" | "priority" | "due_date" | "status" | "calendar_event_id" | "scheduled_start" | "scheduled_end" | "project_id" | "goal_id"
+  "id" | "title" | "priority" | "due_date" | "status" | "calendar_event_id" | "scheduled_start" | "scheduled_end" | "project_id"
 >;
 
 export type TodayTodo = DashTodo & { time: string | null; overdue: boolean };

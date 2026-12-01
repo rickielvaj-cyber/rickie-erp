@@ -15,18 +15,17 @@ test("batch input needs ids and at least one change", () => {
 });
 
 test("batch input maps empty to no change and none to clear", () => {
-  const r = parseBatchInput({ ids: [id(1), id(1), id(2)], dueDate: "2026-10-30", priority: "high", status: "in_progress", goal: "none" });
+  const r = parseBatchInput({ ids: [id(1), id(1), id(2)], dueDate: "2026-10-30", priority: "high", status: "in_progress" });
   assert.ok(r.ok);
   if (r.ok) {
     assert.deepEqual(r.ids, [id(1), id(2)]);
-    assert.deepEqual(r.patch, { due_date: "2026-10-30", priority: "high", status: "in_progress", goal_id: null });
+    assert.deepEqual(r.patch, { due_date: "2026-10-30", priority: "high", status: "in_progress" });
   }
   const clear = parseBatchInput({ ids: [id(1)], dueDate: "none" });
   assert.ok(clear.ok && clear.patch.due_date === null && !("priority" in clear.patch));
   assert.ok(!parseBatchInput({ ids: [id(1)], dueDate: "2026-02-31" }).ok);
   assert.ok(!parseBatchInput({ ids: [id(1)], priority: "urgent" }).ok);
   assert.ok(!parseBatchInput({ ids: [id(1)], status: "later" }).ok);
-  assert.ok(!parseBatchInput({ ids: [id(1)], goal: "abc" }).ok);
 });
 
 test("changing the project resets the phase unless a phase is chosen; no project change leaves phases alone", () => {

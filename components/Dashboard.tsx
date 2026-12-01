@@ -37,7 +37,7 @@ export async function Dashboard() {
       // Belum selesai dan jatuh tempo sampai hari ini, atau tanpa tanggal (sama dengan panel Hari ini di To-Do).
       supabase
         .from("todos")
-        .select("id, title, priority, due_date, status, calendar_event_id, scheduled_start, scheduled_end, project_id, goal_id")
+        .select("id, title, priority, due_date, status, calendar_event_id, scheduled_start, scheduled_end, project_id")
         .neq("status", "done")
         .or(`due_date.lte.${today},due_date.is.null`)
         .order("due_date", { ascending: true, nullsFirst: false })

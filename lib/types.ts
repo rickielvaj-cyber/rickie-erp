@@ -222,7 +222,7 @@ export type Attachment = {
 export type SearchIndexRow = {
   id: string;
   user_id: string;
-  source_type: "kb_entry" | "project" | "issue" | "goal" | "client" | "note";
+  source_type: "kb_entry" | "project" | "issue" | "client" | "note";
   source_id: string;
   /** Konten panjang dipecah jadi beberapa baris; 0 = potongan pertama. */
   chunk_index: number;

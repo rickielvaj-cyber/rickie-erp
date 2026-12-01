@@ -123,7 +123,7 @@ export type SemanticRow = Ranked & { similarity: number; adjusted: number; mean_
  * 1. kemiripan mentah >= SEMANTIC_MIN_SIMILARITY. Query yang relevan memberi kemiripan 0,63-0,73 ("how to set up
  *    fixed asset" 0,67-0,72; "费用报销" 0,63-0,67), sedangkan ketikan acak ("asdfgh qwerty zxcv") hanya 0,52-0,58.
  *    Z-score saja tidak bisa memisahkan keduanya: ketikan acak membuat seluruh indeks sama-sama jauh (sd cuma
- *    0,017 berbanding 0,03-0,04), sehingga selisih kecil tampak mencolok (z sampai 6,3 untuk goal "Project Nagiya").
+ *    0,017 berbanding 0,03-0,04), sehingga selisih kecil tampak mencolok (z sampai 6,3 untuk satu dokumen).
  * 2. z-score >= SEMANTIC_MIN_Z: seberapa mencolok hasil dibanding SELURUH indeks untuk query itu setelah hub
  *    dokumen dikurangkan. Ini membuang "satu topik ERP yang sama-sama mirip" (indeks ini rapat: rata-rata antar-dokumen
  *    0,73). Query relevan yang diuji punya z 2,9-4,1 untuk hasil terbaiknya, jadi 3 dipilih (4 melewatkan

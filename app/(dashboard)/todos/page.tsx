@@ -1,6 +1,5 @@
 import { BatchSelection, SelectBox, SelectGroup } from "@/components/todo/BatchSelection";
 import { groupByProject, startsOpen, type GroupMeta } from "@/lib/todo-groups";
-import { EMPTY_MUTED } from "@/lib/ui";
 import { safeReturnPath } from "@/lib/return-to";
 import { Suspense } from "react";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -19,7 +18,7 @@ import {
   todayISO,
 } from "@/lib/date";
 import { sortPhases } from "@/lib/projects";
-import type { Goal, Todo, TodoPriority } from "@/lib/types";
+import type { Todo, TodoPriority } from "@/lib/types";
 import { ProjectPhasePicker, type PickerProject } from "@/components/projects/ProjectPhasePicker";
 import { TodoDeleteButton } from "@/components/TodoDeleteButton";
 import { TodoUndoToast } from "@/components/TodoUndoToast";
@@ -50,7 +49,6 @@ const PRIORITY_PILL: Record<TodoPriority, string> = {
 type SearchParams = {
   show?: string;
   priority?: string;
-  goal?: string;
   week?: string;
   new?: string;
   edit?: string;
@@ -67,13 +65,10 @@ type Show = "all" | "open" | "done";
 const UPCOMING_PREVIEW = 8;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type GoalOption = Pick<Goal, "id" | "title" | "status">;
-
-function buildHref(params: { show?: Show; priority?: string; goal?: string; week?: string }) {
+function buildHref(params: { show?: Show; priority?: string; week?: string }) {
   const q = new URLSearchParams();
   if (params.show && params.show !== "all") q.set("show", params.show);
   if (params.priority && params.priority !== "all") q.set("priority", params.priority);
-  if (params.goal && params.goal !== "all") q.set("goal", params.goal);
   if (params.week) q.set("week", params.week);
   const s = q.toString();
   return s ? `/todos?${s}` : "/todos";
@@ -87,8 +82,6 @@ export default async function TodosPage({
   const params = await searchParams;
   const show: Show = params.show === "open" || params.show === "done" ? params.show : "all";
   const priority = ["low", "medium", "high"].includes(params.priority ?? "") ? params.priority! : "all";
-  // Filter Goal: "all" | "none" (tanpa goal) | id goal tertentu.
-  const goal = params.goal === "none" || UUID_RE.test(params.goal ?? "") ? params.goal! : "all";
   const isNew = params.new === "1";
   const editId = params.edit ?? null;
 
@@ -115,16 +108,12 @@ export default async function TodosPage({
   if (priority !== "all") todayQuery = todayQuery.eq("priority", priority as TodoPriority);
   if (show === "done") todayQuery = todayQuery.eq("status", "done");
   if (show === "open") todayQuery = todayQuery.neq("status", "done");
-  if (goal === "none") todayQuery = todayQuery.is("goal_id", null);
-  else if (goal !== "all") todayQuery = todayQuery.eq("goal_id", goal);
 
-  // "Upcoming": to-do terbuka yang jatuh tempo SETELAH hari ini (filter prioritas dan goal berlaku juga di sini).
+  // "Upcoming": to-do terbuka yang jatuh tempo SETELAH hari ini (filter prioritas berlaku juga di sini).
   let upcomingQuery = supabase.from("todos").select("*").gt("due_date", today).neq("status", "done");
   if (priority !== "all") upcomingQuery = upcomingQuery.eq("priority", priority as TodoPriority);
-  if (goal === "none") upcomingQuery = upcomingQuery.is("goal_id", null);
-  else if (goal !== "all") upcomingQuery = upcomingQuery.eq("goal_id", goal);
 
-  const [todayResult, weekResult, editResult, goalsResult, projectsResult, clientsResult, phasesResult, upcomingResult, serverLegend] = await Promise.all([
+  const [todayResult, weekResult, editResult, projectsResult, clientsResult, phasesResult, upcomingResult, serverLegend] = await Promise.all([
     todayQuery
       .order("due_date", { ascending: true, nullsFirst: false })
       .order("sort_order", { ascending: true, nullsFirst: false })
@@ -137,7 +126,6 @@ export default async function TodosPage({
       .order("sort_order", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: true }),
     editId ? supabase.from("todos").select("*").eq("id", editId).maybeSingle() : Promise.resolve(null),
-    supabase.from("goals").select("id, title, status").order("created_at", { ascending: true }),
     supabase.from("projects").select("id, name, client_id, status").order("created_at", { ascending: false }),
     supabase.from("clients").select("id, canonical_name"),
     supabase.from("project_phases").select("*"),
@@ -148,9 +136,6 @@ export default async function TodosPage({
   const todayTodos = todayResult.data ?? [];
   const weekTodos = weekResult.data ?? [];
   const editingTodo = editResult?.data ?? null;
-  const goals: GoalOption[] = goalsResult.data ?? [];
-  const goalTitles = new Map(goals.map((g) => [g.id, g.title]));
-  const activeGoals = goals.filter((g) => g.status === "active");
   const projectRows = projectsResult.data ?? [];
   const projectNames = new Map(projectRows.map((p) => [p.id, p.name]));
   const clientNames = new Map((clientsResult.data ?? []).map((c) => [c.id, c.canonical_name]));
@@ -179,7 +164,7 @@ export default async function TodosPage({
     const phase = t.phase_id ? phaseNames.get(t.phase_id) : undefined;
     projectTitles.set(t.id, phase ? `${name} · ${phase}` : name);
   }
-  const fetchError = todayResult.error ?? weekResult.error ?? goalsResult.error ?? phasesResult.error ?? upcomingResult.error;
+  const fetchError = todayResult.error ?? weekResult.error ?? phasesResult.error ?? upcomingResult.error;
   const showAllUpcoming = params.upcoming === "all";
   const upcoming = groupUpcoming(upcomingResult.data ?? [], today, showAllUpcoming ? Infinity : UPCOMING_PREVIEW, formatLongDay);
 
@@ -205,7 +190,7 @@ export default async function TodosPage({
     const { data: target } = await supabase.from("todos").select("id, title, due_date, status, calendar_event_id").eq("id", params.block!).maybeSingle();
     if (target && target.status !== "done" && !target.calendar_event_id) prefill = { todoId: target.id, title: target.title, date: target.due_date ?? today };
   }
-  const calendarCloseHref = `${buildHref({ show, priority, goal, week: weekParam ?? undefined })}#calendar`;
+  const calendarCloseHref = `${buildHref({ show, priority, week: weekParam ?? undefined })}#calendar`;
   const weekDays = Array.from({ length: 7 }, (_, i) => addDaysISO(weekStart, i));
   const weekDone = weekTodos.filter((t) => t.status === "done").length;
 
@@ -224,7 +209,6 @@ export default async function TodosPage({
           <TodoForm
             key={editingTodo?.id ?? "new"}
             todo={editingTodo}
-            goals={goals}
             projects={projectOptions}
             error={params.error}
             from={safeReturnPath(params.from)}
@@ -265,7 +249,7 @@ export default async function TodosPage({
             ).map(([value, label]) => (
               <Link
                 key={value}
-                href={buildHref({ show: value, priority, goal, week: weekParam ?? undefined })}
+                href={buildHref({ show: value, priority, week: weekParam ?? undefined })}
                 aria-current={show === value ? "true" : undefined}
                 className={tabClass(show === value)}
               >
@@ -285,7 +269,7 @@ export default async function TodosPage({
             ).map(([value, label]) => (
               <Link
                 key={value}
-                href={buildHref({ show, priority: value, goal, week: weekParam ?? undefined })}
+                href={buildHref({ show, priority: value, week: weekParam ?? undefined })}
                 aria-current={priority === value ? "true" : undefined}
                 className={
                   priority === value ? "font-medium text-accent-ink underline underline-offset-4" : "text-muted hover:text-foreground"
@@ -295,27 +279,6 @@ export default async function TodosPage({
               </Link>
             ))}
           </div>
-          {goals.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" role="group" aria-label="Goal filter">
-              <span className="text-muted">Goal</span>
-              {[
-                { value: "all", label: "All" },
-                { value: "none", label: "No goal" },
-                ...activeGoals.map((g) => ({ value: g.id, label: g.title })),
-              ].map(({ value, label }) => (
-                <Link
-                  key={value}
-                  href={buildHref({ show, priority, goal: value, week: weekParam ?? undefined })}
-                  aria-current={goal === value ? "true" : undefined}
-                  className={
-                    goal === value ? "font-medium text-accent-ink underline underline-offset-4" : "text-muted hover:text-foreground"
-                  }
-                >
-                  {label}
-                </Link>
-              ))}
-            </div>
-          )}
         </div>
 
         {fetchError && (
@@ -327,13 +290,12 @@ export default async function TodosPage({
         <BatchSelection
           canSelect={todayTodos.length > 0}
           today={today}
-          goals={activeGoals.map((g) => ({ id: g.id, title: g.title }))}
           projects={projectOptions.filter((p) => !p.done).map((p) => ({ id: p.id, label: p.label, phases: p.phases }))}
         >
         <div className="flex flex-col gap-6">
-          <TaskGroup title="Overdue" tone="danger" todos={overdue} goalTitles={goalTitles} projectTitles={projectTitles} meta={groupMeta} moveToToday={today} week={weekParam} />
-          <TaskGroup title={overdue.length || undated.length ? "Today" : undefined} todos={dueToday} goalTitles={goalTitles} projectTitles={projectTitles} meta={groupMeta} week={weekParam} />
-          <TaskGroup title="No date" todos={undated} goalTitles={goalTitles} projectTitles={projectTitles} meta={groupMeta} week={weekParam} />
+          <TaskGroup title="Overdue" tone="danger" todos={overdue} projectTitles={projectTitles} meta={groupMeta} moveToToday={today} week={weekParam} />
+          <TaskGroup title={overdue.length || undated.length ? "Today" : undefined} todos={dueToday} projectTitles={projectTitles} meta={groupMeta} week={weekParam} />
+          <TaskGroup title="No date" todos={undated} projectTitles={projectTitles} meta={groupMeta} week={weekParam} />
 
           {todayTodos.length === 0 && (
             <p className="rounded-2xl border border-dashed border-border-strong bg-surface/50 p-8 text-center text-base text-subtle">
@@ -343,8 +305,7 @@ export default async function TodosPage({
         </div>
         </BatchSelection>
 
-        {/* Sedang memfilter satu goal: tugas baru dari kotak ini ikut tertaut ke goal itu. */}
-        <QuickAdd date={today} goalId={UUID_RE.test(goal) ? goal : undefined} calendarConnected={calendarConnected} />
+        <QuickAdd date={today} calendarConnected={calendarConnected} />
 
         {/* ---- Upcoming: to-do terbuka bertanggal setelah hari ini, supaya yang dijadwalkan jauh di depan tidak "hilang" ---- */}
         <div aria-labelledby="upcoming-heading" role="region" className="mt-6 flex flex-col gap-4">
@@ -360,18 +321,18 @@ export default async function TodosPage({
           ) : (
             <>
               {upcoming.groups.map((g) => (
-                <TaskGroup key={g.date} title={g.label} todos={g.todos} goalTitles={goalTitles} projectTitles={projectTitles} meta={groupMeta} moveToToday={today} week={weekParam} />
+                <TaskGroup key={g.date} title={g.label} todos={g.todos} projectTitles={projectTitles} meta={groupMeta} moveToToday={today} week={weekParam} />
               ))}
               {upcoming.total > upcoming.shown && (
                 <Link
-                  href={`${buildHref({ show, priority, goal, week: weekParam ?? undefined })}${buildHref({ show, priority, goal, week: weekParam ?? undefined }).includes("?") ? "&" : "?"}upcoming=all`}
+                  href={`${buildHref({ show, priority, week: weekParam ?? undefined })}${buildHref({ show, priority, week: weekParam ?? undefined }).includes("?") ? "&" : "?"}upcoming=all`}
                   className="self-start rounded-full border border-border-strong px-4 py-1.5 text-sm transition-colors hover:bg-surface"
                 >
                   Show all {upcoming.total}
                 </Link>
               )}
               {showAllUpcoming && upcoming.total > UPCOMING_PREVIEW && (
-                <Link href={buildHref({ show, priority, goal, week: weekParam ?? undefined })} className="self-start text-sm text-muted underline underline-offset-4 hover:text-foreground">
+                <Link href={buildHref({ show, priority, week: weekParam ?? undefined })} className="self-start text-sm text-muted underline underline-offset-4 hover:text-foreground">
                   Show fewer
                 </Link>
               )}
@@ -394,19 +355,19 @@ export default async function TodosPage({
           </div>
           <nav aria-label="Select week" className="flex gap-2 text-sm">
             <Link
-              href={buildHref({ show, priority, goal, week: addDaysISO(weekStart, -7) })}
+              href={buildHref({ show, priority, week: addDaysISO(weekStart, -7) })}
               className="rounded-full border border-border-strong px-4 py-1.5 hover:bg-surface"
             >
               ‹ Previous
             </Link>
             <Link
-              href={buildHref({ show, priority, goal })}
+              href={buildHref({ show, priority })}
               className={`rounded-full border border-border-strong px-4 py-1.5 ${isCurrentWeek ? "bg-surface font-medium" : "hover:bg-surface"}`}
             >
               This week
             </Link>
             <Link
-              href={buildHref({ show, priority, goal, week: addDaysISO(weekStart, 7) })}
+              href={buildHref({ show, priority, week: addDaysISO(weekStart, 7) })}
               className="rounded-full border border-border-strong px-4 py-1.5 hover:bg-surface"
             >
               Next ›
@@ -417,7 +378,6 @@ export default async function TodosPage({
         <BatchSelection
           canSelect={weekTodos.length > 0}
           today={today}
-          goals={activeGoals.map((g) => ({ id: g.id, title: g.title }))}
           projects={projectOptions.filter((p) => !p.done).map((p) => ({ id: p.id, label: p.label, phases: p.phases }))}
         >
           <WeekBoard
@@ -425,7 +385,6 @@ export default async function TodosPage({
             days={weekDays}
             today={today}
             week={weekParam ?? undefined}
-            goalTitles={Object.fromEntries(goalTitles)}
             projectTitles={Object.fromEntries(projectTitles)}
           />
         </BatchSelection>
@@ -463,7 +422,6 @@ function TaskGroup({
   title,
   todos,
   tone,
-  goalTitles,
   projectTitles,
   meta,
   moveToToday,
@@ -474,7 +432,6 @@ function TaskGroup({
   week: string | null;
   todos: Todo[];
   tone?: "danger";
-  goalTitles: Map<string, string>;
   projectTitles: Map<string, string>;
   meta: GroupMeta;
   /** Isi dengan tanggal hari ini untuk menampilkan tombol "Move to today" (grup Overdue). */
@@ -487,7 +444,6 @@ function TaskGroup({
     <TodoRow
       key={todo.id}
       todo={todo}
-      goalTitle={goalTitles.get(todo.goal_id ?? "")}
       projectTitle={withProject ? projectTitles.get(todo.id) : undefined}
       moveToToday={moveToToday}
       week={week}
@@ -534,13 +490,11 @@ function TaskGroup({
 
 function TodoRow({
   todo,
-  goalTitle,
   projectTitle,
   moveToToday,
   week,
 }: {
   todo: Todo;
-  goalTitle?: string;
   projectTitle?: string;
   moveToToday?: string;
   week: string | null;
@@ -559,7 +513,6 @@ function TodoRow({
             Blocked in calendar{formatScheduled(todo.scheduled_start, todo.scheduled_end) ? ` · ${formatScheduled(todo.scheduled_start, todo.scheduled_end)}` : ""}
           </p>
         )}
-        {goalTitle && <p className="mt-0.5 truncate text-xs text-muted">Goal: {goalTitle}</p>}
         {projectTitle && <p className="mt-0.5 truncate text-xs text-muted">Project: {projectTitle}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
@@ -598,7 +551,6 @@ function TodoRow({
 
 function TodoForm({
   todo,
-  goals,
   projects,
   error,
   from,
@@ -607,7 +559,6 @@ function TodoForm({
   calendarConnected,
 }: {
   todo: Todo | null;
-  goals: GoalOption[];
   projects: PickerProject[];
   error?: string;
   /** Halaman asal (mis. /projects/abc): tombol Batal dan hasil simpan kembali ke sana. */
@@ -723,34 +674,6 @@ function TodoForm({
           )}
         </fieldset>
       )}
-
-      <div>
-        <label htmlFor="goal_id" className="block text-sm font-medium">
-          Goal
-        </label>
-        <select id="goal_id" name="goal_id" defaultValue={todo?.goal_id ?? ""} className={`${field} ${EMPTY_MUTED}`}>
-          <option value="" className="text-muted">
-            No goal
-          </option>
-          {goals
-            // Goal aktif saja untuk dipilih, kecuali goal yang sudah terpasang di tugas ini.
-            .filter((g) => g.status === "active" || g.id === todo?.goal_id)
-            .map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.title}
-                {g.status === "done" ? " (done)" : ""}
-              </option>
-            ))}
-        </select>
-        {goals.length === 0 && (
-          <p className="mt-1 text-xs text-muted">
-            No goals yet.{" "}
-            <Link href="/goals?new=1" className="underline underline-offset-2 hover:text-foreground">
-              Create goal
-            </Link>
-          </p>
-        )}
-      </div>
 
       <ProjectPhasePicker projects={projects} projectId={todo?.project_id ?? null} phaseId={todo?.phase_id ?? null} field={field} />
 

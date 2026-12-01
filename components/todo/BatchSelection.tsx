@@ -9,9 +9,8 @@ import { isTextEntry } from "@/lib/auto-refresh";
 // Dipakai di daftar Hari ini dan di papan mingguan (masing-masing satu instance; mode memilih hanya aktif di salah satunya).
 // Edit massal di daftar Hari ini. Kotak pilihan TIDAK tampil secara bawaan (supaya tidak tertukar dengan kotak "selesai");
 // tombol Select di atas daftar membuka mode memilih: kotak muncul di tiap to-do (dan tiap kelompok), lalu bar aksi di bawah layar
-// mengubah tanggal, prioritas, status, goal, proyek/fase atau menghapus semuanya sekaligus. Done / Esc / selesai mengedit = keluar mode.
+// mengubah tanggal, prioritas, status, proyek/fase atau menghapus semuanya sekaligus. Done / Esc / selesai mengedit = keluar mode.
 
-export type BatchGoal = { id: string; title: string };
 export type BatchProject = { id: string; label: string; phases: { id: string; name: string }[] };
 
 type Ctx = {
@@ -64,13 +63,11 @@ const field = "h-9 rounded-lg border border-border bg-background px-2.5 text-sm 
 export function BatchSelection({
   children,
   today,
-  goals,
   projects,
   canSelect = true,
 }: {
   children: React.ReactNode;
   today: string;
-  goals: BatchGoal[];
   projects: BatchProject[];
   /** Ada to-do yang bisa dipilih; bila tidak, tombol Select disembunyikan. */
   canSelect?: boolean;
@@ -83,7 +80,6 @@ export function BatchSelection({
   const [dueDate, setDueDate] = useState(""); // "" = tidak diubah, "none" = hapus tanggal, selain itu YYYY-MM-DD
   const [priority, setPriority] = useState("");
   const [status, setStatus] = useState("");
-  const [goal, setGoal] = useState("");
   const [project, setProject] = useState("");
   const [phase, setPhase] = useState("");
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -121,7 +117,6 @@ export function BatchSelection({
     setDueDate("");
     setPriority("");
     setStatus("");
-    setGoal("");
     setProject("");
     setPhase("");
   };
@@ -162,7 +157,7 @@ export function BatchSelection({
     e.preventDefault();
     setMessage(null);
     startTransition(async () => {
-      const result = await batchUpdateTodos({ ids: Array.from(selected), dueDate, priority, status, goal, project, phase });
+      const result = await batchUpdateTodos({ ids: Array.from(selected), dueDate, priority, status, project, phase });
       if (result.ok) {
         const kept = result.keptDate > 0 ? ` ${result.keptDate} linked to a calendar block kept its date.` : "";
         setMessage({ text: `Updated ${result.updated} ${result.updated === 1 ? "task" : "tasks"}.${kept}`, error: false });
@@ -277,15 +272,6 @@ export function BatchSelection({
                 <option value="todo">To do</option>
                 <option value="in_progress">In progress</option>
                 <option value="done">Done</option>
-              </select>
-              <select aria-label="Goal" value={goal} onChange={(e) => setGoal(e.target.value)} className={`${field} max-w-48`}>
-                <option value="">Goal: no change</option>
-                <option value="none">No goal</option>
-                {goals.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.title}
-                  </option>
-                ))}
               </select>
               <select
                 aria-label="Project"

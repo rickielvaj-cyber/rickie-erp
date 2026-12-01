@@ -33,8 +33,6 @@ const LABELS: [RegExp, string][] = [
   [/^\/projects(\/|\?|$)/, "Projects"],
   [/^\/todos/, "To-Do List"],
   [/^\/issues/, "Issue Log"],
-  [/^\/goals\/[^/?#]+/, "Goal"],
-  [/^\/goals/, "Goals"],
   [/^\/notes/, "Notes"],
   [/^\/summary/, "Weekly Summary"],
   [/^\/$/, "Home"],

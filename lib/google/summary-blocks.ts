@@ -13,7 +13,6 @@ const WIB = "+07:00";
 export type LinkedBlock = {
   todoId: string;
   title: string;
-  goal_id: string | null;
   project_id: string | null;
   phase_id: string | null;
   minutes: number;
@@ -66,7 +65,7 @@ export async function loadSummaryCalendar(
 
   const { data } = await db
     .from("todos")
-    .select("id, title, goal_id, project_id, phase_id, calendar_event_id, scheduled_start, scheduled_end")
+    .select("id, title, project_id, phase_id, calendar_event_id, scheduled_start, scheduled_end")
     .not("calendar_event_id", "is", null)
     .gte("scheduled_start", `${weekStart}T00:00:00${WIB}`)
     .lt("scheduled_start", `${addDaysISO(weekEnd, 1)}T00:00:00${WIB}`)
@@ -77,7 +76,7 @@ export async function loadSummaryCalendar(
   for (const t of rows) {
     if (!t.scheduled_start || !t.scheduled_end) continue;
     const minutes = minutesBetween(t.scheduled_start, t.scheduled_end);
-    if (minutes > 0) blocks.push({ todoId: t.id, title: t.title, goal_id: t.goal_id, project_id: t.project_id, phase_id: t.phase_id, minutes });
+    if (minutes > 0) blocks.push({ todoId: t.id, title: t.title, project_id: t.project_id, phase_id: t.phase_id, minutes });
   }
 
   const otherEvents: OtherEvent[] = [];

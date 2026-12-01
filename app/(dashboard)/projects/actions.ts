@@ -219,7 +219,7 @@ export async function deletePhase(projectId: string, phaseId: string) {
   revalidateProjectViews(projectId);
 }
 
-// Naik/turun: tukar `position` dengan tetangganya (pola sama dengan item checklist Goals).
+// Naik/turun: tukar `position` dengan tetangganya (tukar posisi dengan tetangga).
 export async function movePhase(projectId: string, phaseId: string, direction: "up" | "down") {
   if (!UUID_RE.test(projectId) || !UUID_RE.test(phaseId)) return;
 

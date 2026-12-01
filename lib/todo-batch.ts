@@ -14,7 +14,6 @@ export type BatchInput = {
   dueDate?: string;
   priority?: string;
   status?: string;
-  goal?: string;
   project?: string;
   phase?: string;
 };
@@ -23,7 +22,6 @@ export type BatchPatch = {
   due_date?: string | null;
   priority?: TodoPriority;
   status?: TodoStatus;
-  goal_id?: string | null;
   project_id?: string | null;
   phase_id?: string | null;
 };
@@ -64,10 +62,6 @@ export function parseBatchInput(raw: unknown): { ok: true; ids: string[]; patch:
     if (!STATUSES.includes(status as TodoStatus)) return { ok: false, error: "Choose a valid status." };
     patch.status = status as TodoStatus;
   }
-
-  const goal = refChoice(text(r.goal));
-  if (goal === "invalid") return { ok: false, error: "Unknown goal." };
-  if (goal !== undefined) patch.goal_id = goal;
 
   const project = refChoice(text(r.project));
   if (project === "invalid") return { ok: false, error: "Unknown project." };
