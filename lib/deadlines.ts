@@ -62,3 +62,40 @@ export function parseDismissed(raw: string | null, today: string): Set<string> {
     return new Set();
   }
 }
+
+// ---------------------------------------------------------------- To-do
+// Satu kartu ringkas untuk to-do (bukan satu kartu per to-do, supaya tidak banjir): jumlah yang terlewat, jatuh tempo hari ini, dan besok.
+// To-do tanpa tanggal tidak ikut (sudah ada di grup "No date" di halaman To-Do).
+
+export const TODO_OVERDUE_DAYS = 60; // yang lewat lebih lama dari ini dianggap terbengkalai dan tidak ikut diingatkan
+
+export type TodoRow = { id: string; title: string; due_date: string };
+export type TodoReminder = { overdue: number; today: number; tomorrow: number; headline: string; level: DeadlineLevel };
+
+export const TODO_REMINDER_KEY = "todos";
+
+/** Rekap to-do terbuka yang lewat tenggat, jatuh tempo hari ini, atau besok; null bila tidak ada. */
+export function summarizeTodos(rows: TodoRow[], today: string): TodoReminder | null {
+  let overdue = 0;
+  let due = 0;
+  let tomorrow = 0;
+  let first: { days: number; title: string } | null = null;
+  for (const r of rows) {
+    const days = daysUntil(today, r.due_date);
+    if (Number.isNaN(days) || days > 1 || days < -TODO_OVERDUE_DAYS) continue;
+    if (days < 0) overdue++;
+    else if (days === 0) due++;
+    else tomorrow++;
+    if (!first || days < first.days || (days === first.days && r.title.localeCompare(first.title) < 0)) first = { days, title: r.title };
+  }
+  if (!first) return null;
+  return { overdue, today: due, tomorrow, headline: first.title, level: overdue > 0 ? "overdue" : due > 0 ? "today" : "soon" };
+}
+
+export function todoReminderText(t: Pick<TodoReminder, "overdue" | "today" | "tomorrow">): string {
+  const parts: string[] = [];
+  if (t.overdue > 0) parts.push(`${t.overdue} overdue`);
+  if (t.today > 0) parts.push(`${t.today} due today`);
+  if (t.tomorrow > 0) parts.push(`${t.tomorrow} due tomorrow`);
+  return `To-dos: ${parts.join(" · ")}`;
+}
