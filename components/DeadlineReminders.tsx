@@ -4,7 +4,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { todayISO } from "@/lib/date";
-import { buildReminders, parseDismissed, reminderText, type DeadlineItem, type DeadlineRow } from "@/lib/deadlines";
+import {
+  TODO_REMINDER_KEY,
+  buildReminders,
+  parseDismissed,
+  reminderText,
+  summarizeTodos,
+  todoReminderText,
+  type DeadlineItem,
+  type DeadlineRow,
+  type TodoRow,
+} from "@/lib/deadlines";
 
 const DISMISS_KEY = "deadline-dismissed-v1";
 const POLL_MS = 30 * 60 * 1000;
@@ -26,12 +36,14 @@ function readDismissed(day: string): Set<string> {
 }
 
 /**
- * Pengingat tenggat di kiri atas layar: proyek/fase yang tenggatnya hari ini, dalam 3 hari, atau baru lewat (maks 14 hari).
+ * Pengingat tenggat di kiri atas layar: proyek/fase yang tenggatnya hari ini, dalam 3 hari, atau baru lewat (maks 14 hari), plus satu kartu
+ * rekap to-do (terlewat / hari ini / besok) yang selalu di paling atas.
  * Dibaca dari /api/deadlines saat halaman dibuka, tiap 30 menit, dan saat tab kembali terlihat. "Tutup" berlaku untuk hari itu.
  */
 export function DeadlineReminders() {
   const pathname = usePathname();
   const [rows, setRows] = useState<DeadlineRow[]>([]);
+  const [todoRows, setTodoRows] = useState<TodoRow[]>([]);
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [day, setDay] = useState("");
   const [expanded, setExpanded] = useState(false);
@@ -44,9 +56,10 @@ export function DeadlineReminders() {
     try {
       const res = await fetch("/api/deadlines", { cache: "no-store" });
       if (!res.ok) return;
-      const data = (await res.json()) as { rows?: DeadlineRow[] };
+      const data = (await res.json()) as { rows?: DeadlineRow[]; todos?: TodoRow[] };
       const today = todayISO();
       setRows(Array.isArray(data.rows) ? data.rows : []);
+      setTodoRows(Array.isArray(data.todos) ? data.todos : []);
       setDay(today);
       setDismissed(readDismissed(today));
     } catch {
@@ -74,6 +87,8 @@ export function DeadlineReminders() {
 
   const items = useMemo(() => (day ? buildReminders(rows, day).filter((i) => !dismissed.has(i.key)) : []), [rows, day, dismissed]);
 
+  const todoCard = useMemo(() => (day && !dismissed.has(TODO_REMINDER_KEY) ? summarizeTodos(todoRows, day) : null), [todoRows, day, dismissed]);
+
   const dismiss = (keys: string[]) => {
     const next = new Set(dismissed);
     keys.forEach((k) => next.add(k));
@@ -85,12 +100,25 @@ export function DeadlineReminders() {
     }
   };
 
-  if (items.length === 0) return null;
+  if (items.length === 0 && !todoCard) return null;
+  const total = items.length + (todoCard ? 1 : 0);
   const shown = expanded ? items : items.slice(0, COLLAPSED_COUNT);
   const hidden = items.length - shown.length;
 
   return (
     <section aria-label="Deadline reminders" aria-live="polite" className="fixed left-4 top-16 z-30 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+      {todoCard && (
+        <div className={`flex items-start gap-2 rounded-xl border border-l-4 border-border bg-background py-2.5 pl-3 pr-2 shadow-pop ${STYLE[todoCard.level].bar}`}>
+          <Link href="/todos" className="min-w-0 flex-1 hover:opacity-80">
+            <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${STYLE[todoCard.level].chip}`}>{todoReminderText(todoCard)}</span>
+            <span className="mt-1 block truncate text-sm font-medium">{todoCard.headline}</span>
+            <span className="block truncate text-xs text-muted">Open your to-do list</span>
+          </Link>
+          <button type="button" onClick={() => dismiss([TODO_REMINDER_KEY])} aria-label="Dismiss the to-do reminder for today" title="Dismiss for today" className="rounded-full px-2 py-0.5 text-muted transition-colors hover:bg-surface hover:text-foreground">
+            ×
+          </button>
+        </div>
+      )}
       {shown.map((item) => {
         const s = STYLE[item.level];
         const href = item.kind === "project" ? `/projects/${item.projectId}` : `/projects/${item.projectId}#phase-${item.id}`;
@@ -110,7 +138,7 @@ export function DeadlineReminders() {
           </div>
         );
       })}
-      {(hidden > 0 || expanded || items.length > 1) && (
+      {(hidden > 0 || expanded || total > 1) && (
         <div className="flex items-center justify-between gap-2 rounded-full border border-border bg-background px-3 py-1 text-xs text-muted shadow-pop">
           {hidden > 0 ? (
             <button type="button" onClick={() => setExpanded(true)} className="hover:text-foreground">
@@ -123,8 +151,8 @@ export function DeadlineReminders() {
           ) : (
             <span />
           )}
-          {items.length > 1 && (
-            <button type="button" onClick={() => dismiss(items.map((i) => i.key))} className="hover:text-foreground">
+          {total > 1 && (
+            <button type="button" onClick={() => dismiss([...items.map((i) => i.key), ...(todoCard ? [TODO_REMINDER_KEY] : [])])} className="hover:text-foreground">
               Dismiss all for today
             </button>
           )}

@@ -459,6 +459,9 @@ Buka [http://localhost:3000](http://localhost:3000) — akan redirect ke `/login
   (maks 14 hari; lebih lama dari itu tidak lagi mengganggu). Proyek selesai atau ditahan dan fase yang sudah Done tidak diingatkan. Kartu
   paling mendesak di atas, 3 kartu pertama tampil dan sisanya di "Show N more"; klik kartu membuka proyek (atau fasenya). Tombol × dan
   "Dismiss all for today" menutup untuk hari itu saja (`localStorage` `deadline-dismissed-v1`), besok yang belum beres muncul lagi.
+  Selain itu ada **satu kartu rekap to-do** di paling atas ("To-dos: 2 overdue · 1 due today · 1 due tomorrow", judulnya = to-do paling lama
+  terlewat, klik membuka `/todos`): to-do terbuka bertanggal yang terlewat (maks 60 hari), jatuh tempo hari ini, atau besok. Sengaja SATU kartu,
+  bukan satu per to-do, supaya tidak banjir; to-do tanpa tanggal tidak ikut. Ditutup lewat × atau "Dismiss all for today" (kunci `todos`).
   Data diambil saat halaman dibuka, tiap 30 menit, dan saat tab kembali terlihat (maks sekali per menit). Hanya di dalam situs: belum
   ada notifikasi saat situs tertutup.
 - **Daftar proyek di sisi kiri** (`components/projects/ProjectSwitcher.tsx`, `lib/project-switcher.ts`): halaman proyek di layar lebar punya

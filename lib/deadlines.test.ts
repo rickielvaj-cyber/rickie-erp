@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReminders, daysUntil, deadlineWindow, parseDismissed, reminderText, type DeadlineRow } from "./deadlines";
+import { buildReminders, daysUntil, deadlineWindow, parseDismissed, reminderText, summarizeTodos, todoReminderText, type DeadlineRow } from "./deadlines";
 
 const row = (id: string, date: string, kind: DeadlineRow["kind"] = "project"): DeadlineRow => ({ kind, id, projectId: "p", name: id, projectName: "P", clientName: "C", date });
 
@@ -25,4 +25,18 @@ test("dismissed only counts for the same day and survives junk", () => {
   assert.equal(parseDismissed(JSON.stringify({ day: "2026-11-29", keys: ["x"] }), "2026-11-30").size, 0);
   assert.equal(parseDismissed("{not json", "2026-11-30").size, 0);
   assert.equal(parseDismissed(null, "2026-11-30").size, 0);
+});
+
+const todo = (id: string, date: string, title = id) => ({ id, title, due_date: date });
+
+test("to-do summary counts overdue / today / tomorrow and ignores the rest", () => {
+  const r = summarizeTodos([todo("a", "2026-11-28", "Old one"), todo("b", "2026-11-30"), todo("c", "2026-11-30"), todo("d", "2026-12-01"), todo("e", "2026-12-02"), todo("f", "2026-08-01")], "2026-11-30");
+  assert.deepEqual(r && [r.overdue, r.today, r.tomorrow, r.level, r.headline], [1, 2, 1, "overdue", "Old one"]);
+  assert.equal(todoReminderText(r!), "To-dos: 1 overdue · 2 due today · 1 due tomorrow");
+});
+test("to-do summary level follows the worst case, and is null when nothing qualifies", () => {
+  assert.equal(summarizeTodos([todo("a", "2026-12-01")], "2026-11-30")?.level, "soon");
+  assert.equal(summarizeTodos([todo("a", "2026-11-30")], "2026-11-30")?.level, "today");
+  assert.equal(summarizeTodos([todo("a", "2026-12-05"), todo("b", "2026-01-01")], "2026-11-30"), null);
+  assert.equal(summarizeTodos([], "2026-11-30"), null);
 });
