@@ -464,6 +464,8 @@ Buka [http://localhost:3000](http://localhost:3000) — akan redirect ke `/login
   bukan satu per to-do, supaya tidak banjir; to-do tanpa tanggal tidak ikut. Ditutup lewat × atau "Dismiss all for today" (kunci `todos`).
   Data diambil saat halaman dibuka, tiap 30 menit, dan saat tab kembali terlihat (maks sekali per menit). Hanya di dalam situs: belum
   ada notifikasi saat situs tertutup.
+- **Header halaman proyek** (`/projects/[id]`): kartu berisi nama, klien/partner, status, tanggal mulai/target, catatan, **chip sisa waktu** ("N days left",
+  "Due today", "N days overdue"; tidak muncul untuk proyek Done atau tanpa target) dan dua meter progres: **fase** dan **to-do** (selesai / total).
 - **Daftar proyek di sisi kiri** (`components/projects/ProjectSwitcher.tsx`, `lib/project-switcher.ts`): halaman proyek di layar lebar punya
   daftar semua proyek per klien (titik status, progres fase, kotak cari, "+ New", centang "Show done"; proyek selesai tersembunyi
   kecuali yang sedang dibuka) supaya pindah proyek tanpa kembali ke daftar. Di HP berubah menjadi bar "Switch project" yang bisa dibuka.
