@@ -31,7 +31,7 @@ export function phasePillText(status: PhaseStatus) {
   return status === "done" ? `✓ ${PHASE_STATUS_LABEL.done}` : PHASE_STATUS_LABEL[status];
 }
 
-export function ProgressBar({ done, total, label }: { done: number; total: number; label: string }) {
+export function ProgressBar({ done, total, label, unit = "phases" }: { done: number; total: number; label: string; unit?: string }) {
   const percent = total === 0 ? 0 : Math.round((done / total) * 100);
   return (
     <div className="flex items-center gap-3 text-sm">
@@ -46,7 +46,7 @@ export function ProgressBar({ done, total, label }: { done: number; total: numbe
         <div className="h-full bg-accent" style={{ width: `${percent}%` }} />
       </div>
       <span className="whitespace-nowrap text-muted">
-        {total === 0 ? "No phases yet" : `${done} of ${total} phases`}
+        {total === 0 ? `No ${unit} yet` : `${done} of ${total} ${unit}`}
       </span>
     </div>
   );
