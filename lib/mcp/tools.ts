@@ -102,18 +102,37 @@ export function registerTools(server: McpServer) {
       title: "Add a to-do",
       description:
         "Create a new to-do (status 'todo'). Optionally set a description, priority (default medium), " +
-        "due_date (YYYY-MM-DD, Asia/Jakarta). " +
+        "due_date (YYYY-MM-DD, Asia/Jakarta), and the project (project_id) and phase (phase_id) it belongs to. " +
+        "Get ids from list_projects. phase_id requires project_id and must belong to that project. " +
         "Does not create a calendar block.",
       inputSchema: z.object({
         title: z.string().trim().min(1).max(300).describe("Short title of the to-do."),
         description: z.string().trim().max(5000).optional().describe("Optional details."),
         priority: z.enum(PRIORITIES).optional().describe("Default 'medium'."),
         due_date: dateString("due_date").optional().describe("Due date, YYYY-MM-DD. Omit for no date."),
+        project_id: idString("project_id").optional().describe("Project id from list_projects."),
+        phase_id: idString("phase_id").optional().describe("Phase id from list_projects; needs project_id."),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    guarded(async ({ title, description, priority = "medium", due_date }, ctx) => {
+    guarded(async ({ title, description, priority = "medium", due_date, project_id, phase_id }, ctx) => {
       const db = dbFor(ctx);
+      if (phase_id && !project_id) return fail("phase_id requires project_id.");
+      if (project_id) {
+        const { data: project, error: projectError } = await db.from("projects").select("id").eq("id", project_id).maybeSingle();
+        if (projectError) return fail(`Could not check the project: ${projectError.message}`);
+        if (!project) return fail("Project not found. Use list_projects to get a valid project_id.");
+        if (phase_id) {
+          const { data: phase, error: phaseError } = await db
+            .from("project_phases")
+            .select("id")
+            .eq("id", phase_id)
+            .eq("project_id", project_id)
+            .maybeSingle();
+          if (phaseError) return fail(`Could not check the phase: ${phaseError.message}`);
+          if (!phase) return fail("Phase not found in that project. Use list_projects to get valid phase ids.");
+        }
+      }
       const { data, error } = await db
         .from("todos")
         .insert({
@@ -122,8 +141,10 @@ export function registerTools(server: McpServer) {
           status: "todo",
           priority,
           due_date: due_date ?? null,
+          project_id: project_id ?? null,
+          phase_id: phase_id ?? null,
         })
-        .select("id, title, description, status, priority, due_date")
+        .select("id, title, description, status, priority, due_date, project_id, phase_id")
         .single();
       if (error) return fail(`Could not add the to-do: ${error.message}`);
       return ok({ created: data });
@@ -195,7 +216,7 @@ export function registerTools(server: McpServer) {
       description:
         "Record a resolved issue in the issue log. 'description' is required. 'client' must match an existing " +
         "client (canonical name or alias, case-insensitive) so the name is stored exactly as in the client list; " +
-        "otherwise the call fails. 'category' must be one of the allowed values. date_resolved defaults to today " +
+        "otherwise the call fails (create it with add_client first). 'category' must be one of the allowed values. date_resolved defaults to today " +
         "(Asia/Jakarta). The title defaults to the first line of the description.",
       inputSchema: z.object({
         description: z.string().trim().min(1).max(10000).describe("What the issue was."),
@@ -240,6 +261,84 @@ export function registerTools(server: McpServer) {
         .select("id, title, client_name, module, category, date_resolved")
         .single();
       if (error) return fail(`Could not add the issue: ${error.message}`);
+      return ok({ created: data });
+    }),
+  );
+
+  // ------------------------------------------------- Projects & clients
+  server.registerTool(
+    "list_projects",
+    {
+      title: "List projects",
+      description:
+        "List projects with their client and phases (ids included), so add_todo can attach a to-do to a " +
+        "project and phase. Done projects are hidden unless include_done is true.",
+      inputSchema: z.object({
+        include_done: z.boolean().optional().describe("Include projects with status 'done'. Default false."),
+        limit: limitField,
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    guarded(async ({ include_done = false, limit = DEFAULT_LIMIT }, ctx) => {
+      const db = dbFor(ctx);
+      let query = db.from("projects").select("id, name, client_id, status, target_date").order("name", { ascending: true }).limit(limit);
+      if (!include_done) query = query.neq("status", "done");
+      const [projects, phases, clients] = await Promise.all([
+        query,
+        db.from("project_phases").select("*"),
+        db.from("clients").select("id, canonical_name"),
+      ]);
+      const failed = [projects, phases, clients].find((r) => r.error);
+      if (failed?.error) return fail(`Could not load projects: ${failed.error.message}`);
+      const clientNames = new Map((clients.data ?? []).map((c) => [c.id, c.canonical_name]));
+      const phaseRows = phases.data ?? [];
+      return ok({
+        count: projects.data?.length ?? 0,
+        projects: (projects.data ?? []).map((p) => ({
+          id: p.id,
+          name: p.name,
+          client: clientNames.get(p.client_id) ?? null,
+          status: p.status,
+          target_date: p.target_date,
+          phases: sortPhases(phaseRows.filter((ph) => ph.project_id === p.id)).map((ph) => ({
+            id: ph.id,
+            name: ph.name,
+            status: ph.status,
+          })),
+        })),
+      });
+    }),
+  );
+
+  server.registerTool(
+    "add_client",
+    {
+      title: "Add a client",
+      description:
+        "Create a new client (or partner) so add_issue can reference it. Fails if a client with the same name " +
+        "already exists. Use only when add_issue reports the client was not found. New entries start as " +
+        "'not verified in Sheet1', same as clients added in the app.",
+      inputSchema: z.object({
+        name: z.string().trim().min(1).max(200).describe("Canonical client name."),
+        aliases: z.array(z.string().trim().min(1).max(200)).max(20).optional().describe("Other names for the client."),
+        kind: z.enum(["client", "partner"]).optional().describe("Default 'client'."),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    guarded(async ({ name, aliases = [], kind = "client" }, ctx) => {
+      const db = dbFor(ctx);
+      const canonical = name.replace(/\s+/g, " ").trim();
+      const cleanAliases = Array.from(
+        new Set(aliases.map((a) => a.replace(/\s+/g, " ").trim()).filter((a) => a && a.toLowerCase() !== canonical.toLowerCase())),
+      );
+      const { data, error } = await db
+        .from("clients")
+        .insert({ canonical_name: canonical, aliases: cleanAliases, kind, verified_in_sheet: false })
+        .select("id, canonical_name, aliases, kind")
+        .single();
+      if (error) {
+        return fail(error.code === "23505" ? "A client or partner with this name already exists." : `Could not add the client: ${error.message}`);
+      }
       return ok({ created: data });
     }),
   );
