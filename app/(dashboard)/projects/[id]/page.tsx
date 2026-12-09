@@ -11,6 +11,7 @@ import { BatchSelection, SelectBox, SelectGroup } from "@/components/todo/BatchS
 import { ProgressBar, ProjectStatusPill, phasePillClass, phasePillText } from "@/components/projects/ProjectBits";
 import { ClientPicker } from "@/components/ClientPicker";
 import { ProjectSwitcher } from "@/components/projects/ProjectSwitcher";
+import { daysUntil } from "@/lib/deadlines";
 import { AddPhase } from "@/components/projects/AddPhase";
 import { CollapsiblePhase } from "@/components/projects/CollapsiblePhase";
 import { PhaseCollapseAll } from "@/components/projects/PhaseCollapseAll";
@@ -87,6 +88,14 @@ export default async function ProjectDetailPage({
   const editing = query.edit === "1";
   const editingPhaseId = UUID_RE.test(query.phase ?? "") ? query.phase : null;
   const overdue = isOverdue(project.target_date, today, project.status === "done");
+  const deadlineChip = (() => {
+    if (!project.target_date || project.status === "done") return null;
+    const days = daysUntil(today, project.target_date);
+    if (days < 0) return { text: `${-days} ${-days === 1 ? "day" : "days"} overdue`, tone: "bg-danger-soft text-danger" };
+    if (days === 0) return { text: "Due today", tone: "bg-warning-soft text-warning-ink" };
+    if (days <= 3) return { text: `${days} ${days === 1 ? "day" : "days"} left`, tone: "bg-warning-soft text-warning-ink" };
+    return { text: `${days} days left`, tone: "bg-accent-soft text-accent-ink" };
+  })();
   const batchProjects = (allProjectsResult.data ?? [])
     .filter((p) => p.status !== "done" || p.id === id)
     .map((p) => ({
@@ -134,7 +143,7 @@ export default async function ProjectDetailPage({
           <ProjectEditForm project={project} clients={clients} partnerIds={partnerIds} error={query.error} />
         </div>
       ) : (
-        <header className="mt-4">
+        <header className="mt-4 rounded-3xl border border-border bg-surface p-6">
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
             <div className="min-w-0">
               <h1 className="text-4xl font-semibold tracking-tight">{project.name}</h1>
@@ -143,10 +152,10 @@ export default async function ProjectDetailPage({
                 {partnerNames.length > 0 && <> · with {partnerNames.join(", ")}</>}
               </p>
             </div>
-            <div className="flex shrink-0 items-center gap-1 text-sm">
+            <div className="flex shrink-0 items-center gap-2 text-sm">
               <Link
                 href={`/projects/${project.id}?edit=1`}
-                className="rounded-full px-3 py-1 text-muted transition-colors hover:bg-surface hover:text-foreground"
+                className="rounded-full border border-border-strong px-4 py-1.5 font-medium transition-colors hover:bg-background"
               >
                 Edit
               </Link>
@@ -154,13 +163,13 @@ export default async function ProjectDetailPage({
                 <ConfirmButton
                   label="Delete"
                   confirmText={`Delete project "${project.name}" and its ${phases.length} ${phases.length === 1 ? "phase" : "phases"}? Linked to-dos and issues are kept, just unlinked.`}
-                  className="rounded-full px-3 py-1 text-muted transition-colors hover:bg-surface hover:text-danger"
+                  className="rounded-full px-3 py-1.5 text-muted transition-colors hover:bg-background hover:text-danger"
                 />
               </form>
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
             <ProjectStatusPill status={project.status} />
             {project.start_date && <span>Started {formatDate(project.start_date)}</span>}
             {project.target_date && (
@@ -169,10 +178,14 @@ export default async function ProjectDetailPage({
                 {formatDate(project.target_date)}
               </span>
             )}
+            {deadlineChip && (
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${deadlineChip.tone}`}>{deadlineChip.text}</span>
+            )}
           </div>
-          {project.note && <p className="mt-3 whitespace-pre-line text-base text-muted">{project.note}</p>}
-          <div className="mt-4">
+          {project.note && <p className="mt-4 whitespace-pre-line text-base text-muted">{project.note}</p>}
+          <div className="mt-5 grid grid-cols-1 gap-x-8 gap-y-3 border-t border-border pt-4 sm:grid-cols-2">
             <ProgressBar done={progress.done} total={progress.total} label="Phase progress" />
+            <ProgressBar done={doneCount} total={todos.length} label="To-do progress" unit="to-dos" />
           </div>
         </header>
       )}
